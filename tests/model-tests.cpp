@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 YearNorth
+#include "model/project.hpp"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include <cstdio>
+
+using namespace quickoverlay;
+
+namespace {
+int failures = 0;
+void check(bool ok, const char *what)
+{
+	std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
+	if (!ok)
+		++failures;
+}
+} // namespace
+
+int main()
+{
+	// ---- Fields
+	{
+		const QHash<QString, QString> v{{"name", "Anna Rossi"}, {"role", "Cardiologa"}};
+		check(fillFields("{name} – {role}", v) == QStringLiteral("Anna Rossi – Cardiologa"),
+		      "fillFields: two fields");
+		check(fillFields("{ name }", v) == QStringLiteral("Anna Rossi"), "fillFields: spaces inside braces");
+		check(fillFields("{missing}!", v) == QStringLiteral("!"), "fillFields: unknown field is empty");
+		check(fillFields("{{name}}", v) == QStringLiteral("{name}"), "fillFields: doubled braces are literal");
+		check(fillFields("a {b", v) == QStringLiteral("a {b") && fillFields("{}", v) == QStringLiteral("{}"),
+		      "fillFields: unclosed or empty braces are literal");
+		check(fieldNames("{a} {b} {a} {{c}}") == QStringList({"a", "b"}),
+		      "fieldNames: unique, in order, no escapes");
+	}
+
+	// ---- Defaults
+	const Project d = Project::defaults();
+	{
+		check(d.themes.size() == 1 && d.activeTheme() == &d.themes.first(), "defaults: one active theme");
+		check(d.channels.size() == 1, "defaults: one channel");
+		check(d.templates.size() == 1 && d.templates.first().steps == 2 &&
+			      d.templates.first().autoOutMs == 8000,
+		      "defaults: a two-step lower third that goes out by itself");
+		check(d.templates.first().fields() == QStringList({"name", "role"}), "defaults: template fields");
+		check(d.resolveColor("theme:primary") == QStringLiteral("#4C7FE0"), "resolveColor: theme reference");
+		check(d.resolveColor("#112233") == QStringLiteral("#112233"), "resolveColor: literal colour");
+		check(d.resolveColor("theme:nothing").isEmpty(), "resolveColor: unknown key is empty");
+		const auto &name = d.templates.first().layers[2];
+		check(d.resolveFont(name).bold && d.resolveFont(name).size == 44, "resolveFont: theme font");
+		const auto &role = d.templates.first().layers[3];
+		check(!role.visibleInStep(0) && role.visibleInStep(1), "steps: the role appears at the second step");
+	}
+
+	// ---- Changing theme changes every template
+	{
+		Project p = d;
+		Theme t = defaultTheme("Cliente");
+		t.colors.insert("primary", "#FF0000");
+		p.themes.append(t);
+		p.activeThemeId = t.id;
+		check(p.resolveColor("theme:primary") == QStringLiteral("#FF0000"),
+		      "theme: switching the active theme");
+		p.activeThemeId = "gone";
+		check(p.activeTheme() == &p.themes.first(), "theme: an unknown active theme falls back to the first");
+	}
+
+	// ---- Rundown values and titles
+	Project p = d;
+	DataList speakers;
+	speakers.id = newId();
+	speakers.name = "Relatori";
+	speakers.columns = {"name", "role"};
+	speakers.rows = {{newId(), {"Anna Rossi", "Cardiologa"}}, {newId(), {"Marco Bianchi"}}};
+	p.lists.append(speakers);
+	const QString tpl = p.templates.first().id;
+	const QString channel = p.channels.first().id;
+	RundownItem fromRow{newId(), {}, tpl, channel, speakers.id, speakers.rows[0].id, {}, -1};
+	RundownItem overridden{newId(), {}, tpl, channel, speakers.id, speakers.rows[1].id, {{"role", "Chirurgo"}},
+			       3000};
+	RundownItem own{newId(), "Sponsor", tpl, channel, {}, {}, {{"name", "ACME"}}, 0};
+	p.rundown = {fromRow, overridden, own};
+	{
+		check(p.valuesFor(fromRow).value("role") == QStringLiteral("Cardiologa"), "valuesFor: from the row");
+		check(p.valuesFor(overridden).value("role") == QStringLiteral("Chirurgo") &&
+			      p.valuesFor(overridden).value("name") == QStringLiteral("Marco Bianchi"),
+		      "valuesFor: own values over the row's");
+		check(p.titleOf(fromRow) == QStringLiteral("Anna Rossi"), "titleOf: first template field");
+		check(p.titleOf(own) == QStringLiteral("Sponsor"), "titleOf: label first");
+		check(p.autoOutFor(fromRow) == 8000 && p.autoOutFor(overridden) == 3000 && p.autoOutFor(own) == 0,
+		      "autoOutFor: template, item, by hand");
+
+		// A list with its own column names fills the template's fields by position.
+		Project italian = p;
+		DataList it;
+		it.id = newId();
+		it.columns = {"Nome", "Ruolo"};
+		it.rows = {{newId(), {"Luca Verdi", "Moderatore"}}};
+		italian.lists.append(it);
+		RundownItem byPosition{newId(), {}, tpl, channel, it.id, it.rows[0].id, {}, -1};
+		const auto v = italian.valuesFor(byPosition);
+		check(v.value("name") == QStringLiteral("Luca Verdi") &&
+			      v.value("role") == QStringLiteral("Moderatore") &&
+			      v.value("Nome") == QStringLiteral("Luca Verdi"),
+		      "valuesFor: fields by position when the columns have other names");
+
+		// A correction in the list is on air too: the item points to the row.
+		Project q = p;
+		q.lists.first().rows.first().values[0] = "Anna Rossi Verdi";
+		check(q.titleOf(fromRow) == QStringLiteral("Anna Rossi Verdi"), "rundown: follows a corrected row");
+		q.lists.first().rows.removeFirst();
+		check(q.valuesFor(fromRow).isEmpty() && q.titleOf(fromRow) == QStringLiteral("Lower third"),
+		      "rundown: a removed row leaves the item empty, not broken");
+	}
+
+	// ---- JSON round trip
+	{
+		const QByteArray json = p.toJson();
+		const Project r = Project::fromJson(json);
+		check(r.toJson() == json, "json: round trip is stable");
+		check(r.rundown.size() == 3 && r.rundown[1].autoOutMs == 3000 && r.rundown[0].autoOutMs == -1,
+		      "json: rundown items and their auto out");
+		check(r.templates.first().layers[3].fromStep == 1 && r.templates.first().layers[3].untilStep == -1,
+		      "json: layer steps");
+		check(r.lists.first().rows[1].values == QStringList({"Marco Bianchi"}), "json: list rows");
+		check(r.activeThemeId == p.activeThemeId, "json: active theme");
+	}
+
+	// ---- Robust reading
+	{
+		check(Project::fromJson("").templates.size() == 1, "fromJson: empty document gives the defaults");
+		check(Project::fromJson("{\"version\":0}").templates.size() == 1,
+		      "fromJson: no version gives the defaults");
+
+		auto root = QJsonDocument::fromJson(p.toJson()).object();
+		auto templates = root.value("templates").toArray();
+		auto t = templates[0].toObject();
+		auto layers = t.value("layers").toArray();
+		layers.append(QJsonObject{{"id", "future"}, {"kind", "video3d"}, {"rect", QJsonArray{0, 0, 1, 1}}});
+		layers.append(QJsonObject{{"id", layers[0].toObject().value("id")},
+					  {"kind", "text"},
+					  {"rect", QJsonArray{0, 0, 1, 1}}});
+		layers.append(QJsonObject{{"kind", "text"}, {"rect", QJsonArray{0, 0, 1, 1}}});
+		layers.append(QJsonObject{{"id", "badrect"}, {"kind", "text"}, {"rect", QJsonArray{0, 0}}});
+		layers.append(QJsonObject{{"id", "steps"},
+					  {"kind", "text"},
+					  {"rect", QJsonArray{0, 0, 1, 1}},
+					  {"fromStep", 9},
+					  {"untilStep", -4}});
+		layers.append(QJsonValue("not an object"));
+		t.insert("layers", layers);
+		templates[0] = t;
+		root.insert("templates", templates);
+		root.insert("channels", QJsonArray{});
+		root.insert("activeTheme", "missing");
+		root.insert("version", 99);
+		const Project r = Project::fromJson(QJsonDocument(root).toJson());
+		const auto &rl = r.templates.first().layers;
+		check(rl.size() == 5, "fromJson: unknown kinds, repeated or missing ids and bad rects are skipped");
+		check(rl.last().fromStep == 1 && rl.last().untilStep == 1, "fromJson: steps clamped to the template");
+		check(r.channels.size() == 1, "fromJson: a project always has a channel");
+		check(r.activeTheme() && r.activeThemeId == r.themes.first().id,
+		      "fromJson: a missing active theme is fixed");
+		check(r.rundown.size() == 3, "fromJson: a newer schema is read as far as it can be");
+	}
+
+	std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "OK", failures);
+	return failures ? 1 : 0;
+}

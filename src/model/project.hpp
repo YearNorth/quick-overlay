@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 YearNorth
+// What QuickOverlay shows and with which data: themes, templates, lists, the rundown and the
+// channels, with their saved format. QtCore only, no OBS: tested on its own (tests/model-tests.cpp).
+//
+// Everything is addressed by a stable id, never by its name, which the user can change. The JSON
+// has a schema version; objects that cannot be read are skipped, the rest of the file is kept.
+#pragma once
+
+#include <QByteArray>
+#include <QHash>
+#include <QRectF>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+namespace quickoverlay {
+
+// A new id, unique in practice (a UUID without braces).
+QString newId();
+
+// ---- Theme -------------------------------------------------------------------------------------
+// The look shared by every template: a template names "primary" or "titles" and the active theme
+// says what they are. Changing theme changes every template at once (a new event, a new client).
+
+struct FontSpec {
+	QString family;
+	double size = 0; // Points at the template's size; 0 = not set.
+	bool bold = false;
+	bool italic = false;
+
+	bool operator==(const FontSpec &o) const
+	{
+		return family == o.family && size == o.size && bold == o.bold && italic == o.italic;
+	}
+};
+
+struct Theme {
+	QString id;
+	QString name;
+	QHash<QString, QString> colors; // Key → "#RRGGBB" or "#AARRGGBB".
+	QHash<QString, FontSpec> fonts; // Key → font.
+	QString logoPath;               // Local file; empty = none.
+};
+
+// The keys every new theme has, so a template can count on them.
+namespace themeKey {
+inline constexpr const char *primary = "primary";
+inline constexpr const char *secondary = "secondary";
+inline constexpr const char *text = "text";
+inline constexpr const char *background = "background";
+inline constexpr const char *titles = "titles";
+inline constexpr const char *body = "body";
+} // namespace themeKey
+
+Theme defaultTheme(const QString &name);
+
+// ---- Template ----------------------------------------------------------------------------------
+// The graphic: layers on a canvas. On air it is a private OBS scene (two per channel, A/B); here it
+// is only the description of it.
+
+enum class LayerKind { Text, Image, Color, Qr };
+
+// A colour or a font is either the layer's own or a reference to the theme ("theme:primary").
+inline constexpr const char *themeRefPrefix = "theme:";
+
+struct Layer {
+	QString id;
+	LayerKind kind = LayerKind::Text;
+	QString name;
+	QRectF rect;       // In the template's pixels.
+	QString text;      // Text: may hold {field} placeholders. Qr: the encoded content, same rule.
+	QString color;     // Text and Qr: ink; Color: fill. "#RRGGBB", "#AARRGGBB" or "theme:key".
+	QString fontRef;   // "theme:key" or empty for `font`.
+	FontSpec font;     // The layer's own font, when fontRef is empty.
+	QString imagePath; // Image: a local file; "theme:logo" for the theme's logo.
+	// Steps (Continue): the layer is shown from `fromStep` to `untilStep` included; -1 = to the end.
+	int fromStep = 0;
+	int untilStep = -1;
+
+	bool visibleInStep(int step) const { return step >= fromStep && (untilStep < 0 || step <= untilStep); }
+};
+
+struct OverlayTemplate {
+	QString id;
+	QString name;
+	int width = 1920;
+	int height = 1080;
+	QVector<Layer> layers;
+	int steps = 1; // Continue moves to the next step; after the last one the graphic goes out.
+	// Out by itself this long after the last step is on air; 0 = by hand.
+	int autoOutMs = 0;
+
+	// The {field} names its text layers use, in order of first appearance.
+	QStringList fields() const;
+};
+
+// "{name} – {role}" with the row's values; an unknown field becomes empty, "{{" and "}}" are braces.
+QString fillFields(const QString &text, const QHash<QString, QString> &values);
+QStringList fieldNames(const QString &text);
+
+// ---- Lists -------------------------------------------------------------------------------------
+// The data: speakers, programme, questions. Read from CSV or written in the panel.
+
+struct DataRow {
+	QString id;
+	QStringList values; // One per column; missing ones are empty.
+};
+
+struct DataList {
+	QString id;
+	QString name;
+	QStringList columns;
+	QVector<DataRow> rows;
+	QString sourcePath; // The CSV it was read from, if any.
+
+	const DataRow *row(const QString &rowId) const;
+	QHash<QString, QString> valuesOf(const DataRow &row) const;
+};
+
+// ---- Rundown -----------------------------------------------------------------------------------
+// The show in order: items of any kind. An item points to a list row instead of copying it, so a
+// correction in the list is on air too.
+
+struct RundownItem {
+	QString id;
+	QString label; // Shown in the panel; empty = made from the data.
+	QString templateId;
+	QString channelId;
+	QString listId; // With rowId: the data come from that row.
+	QString rowId;
+	QHash<QString, QString> values; // Own values: for items without a row, or over the row's.
+	int autoOutMs = -1;             // -1 = the template's.
+};
+
+struct Channel {
+	QString id;
+	QString name;
+};
+
+// ---- Project -----------------------------------------------------------------------------------
+
+struct Project {
+	static constexpr int schemaVersion = 1;
+
+	QVector<Theme> themes;
+	QString activeThemeId;
+	QVector<OverlayTemplate> templates;
+	QVector<DataList> lists;
+	QVector<RundownItem> rundown;
+	QVector<Channel> channels;
+
+	const Theme *theme(const QString &id) const;
+	const Theme *activeTheme() const;
+	const OverlayTemplate *findTemplate(const QString &id) const;
+	const DataList *list(const QString &id) const;
+	const RundownItem *item(const QString &id) const;
+
+	// The values an item puts in its template: the row's, then the item's own on top. A template
+	// field the list has no column for takes the column in the same position.
+	QHash<QString, QString> valuesFor(const RundownItem &item) const;
+	// What the operator reads in the rundown: the label, else the first non-empty value, else the template.
+	QString titleOf(const RundownItem &item) const;
+	// The theme reference resolved: "theme:primary" → "#…", a literal colour unchanged, unknown → empty.
+	QString resolveColor(const QString &color) const;
+	FontSpec resolveFont(const Layer &layer) const;
+	// Auto out of an item: its own, else the template's; 0 = by hand.
+	int autoOutFor(const RundownItem &item) const;
+
+	QByteArray toJson() const;
+	// An empty or unreadable document gives `defaults()`; a newer schema is read as far as it can be.
+	static Project fromJson(const QByteArray &json);
+	// A new collection: one theme, one channel, one lower third, an empty rundown.
+	static Project defaults();
+};
+
+} // namespace quickoverlay

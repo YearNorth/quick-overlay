@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 YearNorth
+#include "model/channel-state.hpp"
+
+#include <QtGlobal>
+
+namespace quickoverlay {
+
+Actions ChannelState::cue(const Cue &c)
+{
+	if (c.itemId.isEmpty())
+		return {};
+	readyCue_ = c;
+	readyCue_.steps = qMax(1, c.steps);
+	readyCue_.autoOutMs = qMax(0, c.autoOutMs);
+	return {{Action::Prepare, ready_, Slot::None, 0, c.itemId}};
+}
+
+Actions ChannelState::take(qint64 nowMs)
+{
+	if (!hasReady())
+		return {};
+	const Action action{Action::TakeIn, ready_, onAir_, 0, readyCue_.itemId};
+	onAir_ = ready_;
+	onAirCue_ = readyCue_;
+	step_ = 0;
+	ready_ = otherSlot(onAir_);
+	readyCue_ = Cue();
+	outAt_ = -1;
+	if (onAirCue_.steps == 1)
+		armAutoOut(nowMs);
+	return {action};
+}
+
+Actions ChannelState::next(qint64 nowMs)
+{
+	if (!isOnAir())
+		return {};
+	if (step_ + 1 >= onAirCue_.steps)
+		return clear();
+	++step_;
+	outAt_ = -1;
+	if (step_ == onAirCue_.steps - 1)
+		armAutoOut(nowMs);
+	return {{Action::ShowStep, onAir_, Slot::None, step_, onAirCue_.itemId}};
+}
+
+Actions ChannelState::clear()
+{
+	if (!isOnAir())
+		return {};
+	const Action action{Action::TakeOut, onAir_, Slot::None, step_, onAirCue_.itemId};
+	// The instance that went out is free; what is ready stays ready in the other one.
+	if (!hasReady())
+		ready_ = onAir_;
+	onAir_ = Slot::None;
+	onAirCue_ = Cue();
+	step_ = 0;
+	outAt_ = -1;
+	return {action};
+}
+
+Actions ChannelState::tick(qint64 nowMs)
+{
+	if (outAt_ >= 0 && nowMs >= outAt_)
+		return clear();
+	return {};
+}
+
+qint64 ChannelState::remainingMs(qint64 nowMs) const
+{
+	return outAt_ < 0 ? -1 : qMax<qint64>(0, outAt_ - nowMs);
+}
+
+void ChannelState::armAutoOut(qint64 nowMs)
+{
+	outAt_ = onAirCue_.autoOutMs > 0 ? nowMs + onAirCue_.autoOutMs : -1;
+}
+
+} // namespace quickoverlay

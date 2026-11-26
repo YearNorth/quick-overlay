@@ -1,0 +1,161 @@
+/*
+QuickOverlay
+Copyright (C) 2026 YearNorth
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with this program. If not, see <https://www.gnu.org/licenses/>
+*/
+
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+
+#include <QMetaObject>
+#include <QPointer>
+
+#include "controller/overlay-controller.hpp"
+#include "ui/overlay-dock.hpp"
+
+OBS_DECLARE_MODULE()
+OBS_MODULE_USE_DEFAULT_LOCALE("quick-overlay", "en-US")
+
+MODULE_EXPORT const char *obs_module_name(void)
+{
+	return "QuickOverlay";
+}
+
+MODULE_EXPORT const char *obs_module_description(void)
+{
+	return obs_module_text("QuickOverlay.Description");
+}
+
+namespace {
+
+using quickoverlay::OverlayController;
+
+constexpr const char *kDockId = "yearnorth-quickoverlay-dock";
+QPointer<OverlayController> controller;
+QPointer<quickoverlay::OverlayDock> dock;
+bool registered = false;
+// Key of the project in the scene collection: templates and rundown belong to the show.
+constexpr const char *kConfigKey = "quick-overlay";
+// Key of the hotkey bindings, saved with the collection like OBS's own frontend hotkeys.
+constexpr const char *kHotkeysKey = "quick-overlay-hotkeys";
+
+// The director's commands as OBS hotkeys: Settings → Hotkeys, and Stream Deck through OBS.
+struct Command {
+	const char *name; // Stable: the saved bindings refer to it.
+	const char *textKey;
+	void (OverlayController::*run)();
+	obs_hotkey_id id = OBS_INVALID_HOTKEY_ID;
+};
+Command commands[] = {
+	{"quick_overlay.take", "Hotkey.Take", &OverlayController::take},
+	{"quick_overlay.continue", "Hotkey.Continue", &OverlayController::continueStep},
+	{"quick_overlay.clear", "Hotkey.Clear", &OverlayController::clear},
+	{"quick_overlay.cue", "Hotkey.Cue", &OverlayController::cue},
+	{"quick_overlay.next", "Hotkey.Next", &OverlayController::next},
+	{"quick_overlay.previous", "Hotkey.Previous", &OverlayController::previous},
+};
+
+void on_hotkey(void *data, obs_hotkey_id, obs_hotkey_t *, bool pressed)
+{
+	if (!pressed || !controller)
+		return;
+	auto *command = static_cast<Command *>(data);
+	// OBS calls hotkeys on its own thread: the show runs on the Qt thread.
+	QMetaObject::invokeMethod(controller, [command] {
+		if (controller)
+			(controller->*(command->run))();
+	});
+}
+
+void on_save_load(obs_data_t *data, bool saving, void *)
+{
+	if (!controller)
+		return;
+	if (saving) {
+		obs_data_set_string(data, kConfigKey, controller->project().toJson().constData());
+		obs_data_t *hotkeys = obs_data_create();
+		for (const auto &c : commands) {
+			obs_data_array_t *keys = obs_hotkey_save(c.id);
+			obs_data_set_array(hotkeys, c.name, keys);
+			obs_data_array_release(keys);
+		}
+		obs_data_set_obj(data, kHotkeysKey, hotkeys);
+		obs_data_release(hotkeys);
+		return;
+	}
+	// A collection without QuickOverlay gets the defaults: one theme, one channel, one lower third.
+	controller->loadProject(quickoverlay::Project::fromJson(QByteArray(obs_data_get_string(data, kConfigKey))));
+	obs_data_t *hotkeys = obs_data_get_obj(data, kHotkeysKey);
+	for (const auto &c : commands) {
+		obs_data_array_t *keys = hotkeys ? obs_data_get_array(hotkeys, c.name) : nullptr;
+		obs_hotkey_load(c.id, keys); // No array: the command has no keys in this collection.
+		obs_data_array_release(keys);
+	}
+	obs_data_release(hotkeys);
+}
+
+void on_frontend_event(enum obs_frontend_event event, void *)
+{
+	if (!controller)
+		return;
+	controller->handleFrontendEvent(event);
+	if (event == OBS_FRONTEND_EVENT_EXIT) {
+		obs_frontend_remove_save_callback(on_save_load, nullptr);
+		obs_frontend_remove_event_callback(on_frontend_event, nullptr);
+		registered = false;
+	}
+}
+
+} // namespace
+
+bool obs_module_load(void)
+{
+	controller = new OverlayController;
+	dock = new quickoverlay::OverlayDock(controller);
+	if (!obs_frontend_add_dock_by_id(kDockId, obs_module_text("QuickOverlay.DockTitle"), dock)) {
+		blog(LOG_ERROR, "[quick-overlay] failed to register dock '%s'", kDockId);
+		delete dock;
+		delete controller;
+		return false;
+	}
+	for (auto &c : commands)
+		c.id = obs_hotkey_register_frontend(c.name, obs_module_text(c.textKey), on_hotkey, &c);
+	// Lists read and rundown changes are saved with the collection.
+	QObject::connect(controller, &OverlayController::configurationChanged, [] { obs_frontend_save(); });
+	obs_frontend_add_save_callback(on_save_load, nullptr);
+	obs_frontend_add_event_callback(on_frontend_event, nullptr);
+	registered = true;
+	blog(LOG_INFO, "[quick-overlay] %s loaded (built for OBS %s)", QUICKOVERLAY_VERSION, QUICKOVERLAY_TESTED_OBS);
+	return true;
+}
+
+void obs_module_unload(void)
+{
+	if (registered) {
+		obs_frontend_remove_save_callback(on_save_load, nullptr);
+		obs_frontend_remove_event_callback(on_frontend_event, nullptr);
+		obs_frontend_remove_dock(kDockId);
+		registered = false;
+	}
+	for (auto &c : commands)
+		if (c.id != OBS_INVALID_HOTKEY_ID) {
+			obs_hotkey_unregister(c.id);
+			c.id = OBS_INVALID_HOTKEY_ID;
+		}
+	if (controller)
+		controller->shutdown();
+	delete dock;
+	delete controller;
+}

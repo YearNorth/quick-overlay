@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 YearNorth
+#include "model/channel-state.hpp"
+
+#include <cstdio>
+
+using namespace quickoverlay;
+
+namespace {
+int failures = 0;
+void check(bool ok, const char *what)
+{
+	std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
+	if (!ok)
+		++failures;
+}
+bool is(const Actions &a, Action::Kind kind, Slot slot, Slot from = Slot::None)
+{
+	return a.size() == 1 && a[0].kind == kind && a[0].slot == slot && a[0].from == from;
+}
+} // namespace
+
+int main()
+{
+	{
+		ChannelState c;
+		check(c.take(0).isEmpty() && c.next(0).isEmpty() && c.clear().isEmpty() && c.tick(1e9).isEmpty(),
+		      "empty: nothing to do");
+		check(c.cue({}).isEmpty(), "cue: an empty item is refused");
+	}
+	{
+		ChannelState c;
+		check(is(c.cue({"a", 1, 0}), Action::Prepare, Slot::A), "cue: into A first");
+		check(!c.isOnAir() && c.readySlot() == Slot::A && c.readyItem() == QStringLiteral("a"),
+		      "cue: ready, not on air");
+		check(is(c.cue({"b", 1, 0}), Action::Prepare, Slot::A) && c.readyItem() == QStringLiteral("b"),
+		      "cue: a new cue replaces the ready one in the same instance");
+		check(is(c.take(0), Action::TakeIn, Slot::A, Slot::None), "take: from nothing to A");
+		check(c.isOnAir() && c.onAirItem() == QStringLiteral("b") && !c.hasReady(),
+		      "take: on air, nothing ready");
+		check(is(c.cue({"c", 1, 0}), Action::Prepare, Slot::B), "cue: the next one goes into B");
+		check(is(c.take(0), Action::TakeIn, Slot::B, Slot::A), "take: from A to B");
+		check(is(c.cue({"d", 1, 0}), Action::Prepare, Slot::A), "cue: A is free again");
+		check(c.take(0).size() == 1 && c.onAirSlot() == Slot::A, "take: A and B alternate");
+		check(c.take(0).isEmpty(), "take: twice in a row does nothing the second time");
+	}
+	{
+		// Continue: name, then role, then out.
+		ChannelState c;
+		c.cue({"speaker", 3, 0});
+		c.take(0);
+		const auto s1 = c.next(0);
+		check(s1.size() == 1 && s1[0].kind == Action::ShowStep && s1[0].step == 1 && c.step() == 1,
+		      "next: step 2");
+		const auto s2 = c.next(0);
+		check(s2.size() == 1 && s2[0].step == 2 && c.isOnAir(), "next: step 3, still on air");
+		check(is(c.next(0), Action::TakeOut, Slot::A) && !c.isOnAir(), "next: after the last step, out");
+		check(c.next(0).isEmpty(), "next: nothing on air, nothing to do");
+	}
+	{
+		// Auto out starts from the last step.
+		ChannelState c;
+		c.cue({"x", 2, 8000});
+		c.take(1000);
+		check(c.remainingMs(1000) == -1 && c.tick(100000).isEmpty(), "auto out: not before the last step");
+		c.next(5000);
+		check(c.remainingMs(6000) == 7000, "auto out: armed at the last step");
+		check(c.tick(12999).isEmpty() && is(c.tick(13000), Action::TakeOut, Slot::A), "auto out: on time");
+		check(!c.isOnAir() && c.remainingMs(20000) == -1 && c.tick(20000).isEmpty(), "auto out: once");
+	}
+	{
+		ChannelState c;
+		c.cue({"x", 1, 5000});
+		c.take(0);
+		check(c.remainingMs(1000) == 4000, "auto out: a single step arms at the take");
+		c.cue({"y", 1, 0});
+		c.take(2000);
+		check(c.remainingMs(2000) == -1 && c.tick(10000).isEmpty(), "auto out: a new take cancels it");
+		c.cue({"z", 1, 3000});
+		c.take(10000);
+		c.clear();
+		check(c.tick(20000).isEmpty(), "auto out: clear cancels it");
+		check(c.remainingMs(99999) == -1 && c.remainingMs(0) == -1, "remaining: none when off air");
+	}
+	{
+		// Clear keeps what is ready.
+		ChannelState c;
+		c.cue({"a", 1, 0});
+		c.take(0);
+		c.cue({"b", 1, 0});
+		check(is(c.clear(), Action::TakeOut, Slot::A) && c.readySlot() == Slot::B,
+		      "clear: the ready one stays");
+		check(is(c.take(0), Action::TakeIn, Slot::B, Slot::None), "take after clear: from nothing");
+		check(is(c.clear(), Action::TakeOut, Slot::B), "clear: out");
+		check(is(c.cue({"c", 1, 0}), Action::Prepare, Slot::B),
+		      "cue after clear: into the instance that went out");
+		check(c.readySlot() != c.onAirSlot(), "never ready and on air in the same instance");
+		c.reset();
+		check(!c.isOnAir() && !c.hasReady() && c.readySlot() == Slot::None, "reset");
+	}
+
+	std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "OK", failures);
+	return failures ? 1 : 0;
+}
