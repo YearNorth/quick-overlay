@@ -51,7 +51,10 @@ class ChannelState {
 public:
 	// Anteprima: the item goes into the free instance, replacing what was ready.
 	Actions cue(const Cue &cue);
-	// Nothing ready: nothing happens.
+	// Nothing ready any more (the operator moved onto what is on air). The free instance keeps
+	// what it held, unseen, until the next cue.
+	void uncue() { readyCue_ = Cue(); }
+	// Nothing ready: nothing happens. So a TAKE on the title already on air never restarts it.
 	Actions take(qint64 nowMs);
 	// The next step; after the last one, out.
 	Actions next(qint64 nowMs);

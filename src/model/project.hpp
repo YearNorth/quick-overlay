@@ -170,6 +170,16 @@ struct Project {
 	// Auto out of an item: its own, else the template's; 0 = by hand.
 	int autoOutFor(const RundownItem &item) const;
 
+	// Rundown and lists, keeping each other consistent: a removed row or list takes its rundown
+	// items with it, so the rundown never shows an item that lost its data.
+	bool moveRundownItem(int from, int to);
+	void removeRundownItems(const QStringList &ids);
+	void removeRows(const QString &listId, const QStringList &rowIds);
+	void removeList(const QString &listId);
+	// New rundown items for rows of a list, with a template and a channel (the first ones if empty).
+	QVector<RundownItem> itemsForRows(const QString &listId, const QStringList &rowIds,
+					  const QString &templateId = QString()) const;
+
 	QByteArray toJson() const;
 	// An empty or unreadable document gives `defaults()`; a newer schema is read as far as it can be.
 	static Project fromJson(const QByteArray &json);

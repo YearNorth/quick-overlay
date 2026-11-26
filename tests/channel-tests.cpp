@@ -99,6 +99,18 @@ int main()
 		check(!c.isOnAir() && !c.hasReady() && c.readySlot() == Slot::None, "reset");
 	}
 
+	{
+		// The operator moves onto the title on air: nothing ready, and TAKE does not restart it.
+		ChannelState c;
+		c.cue({"a", 1, 0});
+		c.take(0);
+		c.cue({"b", 1, 0});
+		c.uncue();
+		check(!c.hasReady() && c.take(0).isEmpty() && c.onAirItem() == QStringLiteral("a"),
+		      "uncue: nothing ready, TAKE does nothing");
+		check(is(c.cue({"b", 1, 0}), Action::Prepare, Slot::B), "uncue: the free instance is still the same");
+	}
+
 	std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "OK", failures);
 	return failures ? 1 : 0;
 }

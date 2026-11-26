@@ -82,9 +82,6 @@ namespace icon {
 	"<g fill=\"none\" stroke=\"COLOR\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" body "</g>"
 const char *previous = LINE(R"(<path d="M10 3.5L5.5 8l4.5 4.5"/>)");
 const char *next = LINE(R"(<path d="M6 3.5l4.5 4.5L6 12.5"/>)");
-// EasyMatrix's eye.
-const char *cue = LINE(
-	R"(<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>)");
 // Two chevrons: on to the next step.
 const char *continueStep = LINE(R"(<path d="M3.5 3.5L8 8l-4.5 4.5M8.5 3.5L13 8l-4.5 4.5"/>)");
 // EasyMatrix's cross.
@@ -94,11 +91,16 @@ const char *importCsv = LINE(
 	R"(<path d="M9.5 1.8H4a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.3z"/><path d="M9.5 1.8v3.5H13M5.5 8.5h5M5.5 11h5"/>)");
 // EasyMatrix's information sign.
 const char *info = LINE(R"(<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4.2"/><circle cx="8" cy="4.9" r=".45"/>)");
+// Three rows with bullets: the lists.
+const char *lists = LINE(
+	R"(<path d="M6 4h8M6 8h8M6 12h8"/><circle cx="2.8" cy="4" r=".6"/><circle cx="2.8" cy="8" r=".6"/><circle cx="2.8" cy="12" r=".6"/>)");
 // EasyMatrix's layers, plus and trash.
 const char *editor = LINE(R"(<path d="M8 2.2l6 3.1-6 3.1-6-3.1z"/><path d="M2 8.2l6 3.1 6-3.1M2 11l6 3.1 6-3.1"/>)");
 const char *plus = LINE(R"(<path d="M8 3v10M3 8h10"/>)");
 const char *trash =
 	LINE(R"(<path d="M2.5 4.2h11M6.2 4.2V2.6h3.6v1.6M3.8 4.2l.7 9.2h7l.7-9.2M6.6 6.8v4.2M9.4 6.8v4.2"/>)");
+// A circular arrow: read the file again.
+const char *reload = LINE(R"(<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M11.8 1.8v2.8H9"/>)");
 const char *up = LINE(R"(<path d="M3.5 10L8 5.5l4.5 4.5"/>)");
 const char *down = LINE(R"(<path d="M3.5 6L8 10.5 12.5 6"/>)");
 #undef LINE

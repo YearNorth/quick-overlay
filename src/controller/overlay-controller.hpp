@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2026 YearNorth
 // Runs the show on the Qt thread: the project, the rundown cursor, the channel and its auto out.
-// The panel, the hotkeys and (later) the obs-websocket vendor requests all call it, so every
-// command does the same thing from wherever it comes.
+// The panel, the editors and the hotkeys all call it, so every command does the same thing from
+// wherever it comes. The channel's actions go to the renderer through `channelActions`.
 //
-// It does not draw yet: the actions of the channel (Prepare, TakeIn, ShowStep, TakeOut) are emitted
-// with `channelActions` and written in the OBS log. The renderer (two private scenes per channel,
-// the channel source and its private transition) will receive them.
+// The operator's flow: the selected rundown item is always the one ready for TAKE (it is prepared
+// as soon as it is selected); TAKE puts it on air and moves the selection to the next item, which
+// is prepared in turn; Continue moves the title on air to its next step and, after the last one,
+// takes it out; Clear takes it out at once. The title on air is never ready: TAKE on it does
+// nothing, so it never restarts its animation.
 #pragma once
 
 #include "model/channel-state.hpp"
@@ -30,15 +32,13 @@ public:
 	const ChannelState &channel() const { return channel_; }
 	qint64 now() const { return clock_.elapsed(); }
 
-	// The rundown cursor: what Anteprima prepares. -1 with an empty rundown.
+	// The rundown cursor: what TAKE puts on air. -1 with an empty rundown.
 	int selected() const { return selected_; }
 	void select(int index);
 	void previous();
 	void next();
 
-	// Anteprima: the selected item into the free instance.
-	void cue();
-	// TAKE: what is ready goes on air; with nothing ready, the selected item.
+	// TAKE: the selected item goes on air, and the selection moves to the next item.
 	void take();
 	void continueStep();
 	void clear();
@@ -46,9 +46,11 @@ public:
 	// Reads a CSV into a list (the same file again refreshes it, keeping its rows' ids) and adds to
 	// the rundown the rows not in it yet, with the first template. False with `error` set.
 	bool importCsv(const QString &path, QString *error);
+	// Reads the list's file again, keeping the ids of the rows that did not change.
+	bool reloadList(const QString &listId, QString *error);
 
-	// The editor's changes, live: what is ready is rebuilt at once, what is on air at the next
-	// TAKE. Saved with the collection a second after the last change.
+	// The editors' changes, live: what is ready is prepared again at once, what is on air changes
+	// at the next TAKE. Saved with the collection a second after the last change.
 	void editTemplate(const OverlayTemplate &tpl); // Replaces the one with its id, or adds it.
 	// Refused for the last template; rundown items using it move to the first one left.
 	bool removeTemplate(const QString &id);
@@ -56,8 +58,22 @@ public:
 	bool removeTheme(const QString &id);
 	void setActiveTheme(const QString &id);
 	void setTransitionMs(int ms);
-	// Annulla in the editor: the project as it was, without touching what is on air or ready.
+	// Annulla in the editor: the project as it was, without touching what is on air.
 	void restoreProject(const Project &project);
+
+	// Lists. Removing rows or a list removes their rundown items too.
+	void editList(const DataList &list); // Replaces the one with its id, or adds it.
+	void removeList(const QString &listId);
+	void removeRows(const QString &listId, const QStringList &rowIds);
+	// Rundown items for these rows, at the end of the rundown.
+	void addToRundown(const QString &listId, const QStringList &rowIds);
+
+	// Rundown.
+	void addRundownItem(const RundownItem &item, int at = -1); // -1: after the selection.
+	void editRundownItem(const RundownItem &item);
+	void removeRundownItem(const QString &id);
+	void duplicateRundownItem(const QString &id);
+	void moveRundownItem(int from, int to);
 
 	// The scene collection: CLEANUP forgets the show, without touching what OBS saves.
 	void handleFrontendEvent(int event);
@@ -67,14 +83,21 @@ Q_SIGNALS:
 	void stateChanged();
 	// The project changed and should be saved with the collection.
 	void configurationChanged();
-	// Templates or themes changed: the preview and the ready instance follow.
+	// Templates, themes, lists or rundown changed: the editors and the ready instance follow.
 	void projectEdited();
 	void channelActions(const quickoverlay::Actions &actions);
 
 private:
 	void apply(const Actions &actions);
 	void updateTimer();
+	void edited();
+	// The selected item ready for TAKE, unless it is the one on air.
+	void syncCue();
+	// After a change of the rundown: the selection stays on the same item if it is still there.
+	void keepSelection(const QString &itemId);
+	QString selectedId() const;
 	Cue cueFor(const RundownItem &item) const;
+	bool readList(const QString &path, DataList &list, QString *error) const;
 
 	Project project_ = Project::defaults();
 	ChannelState channel_;
@@ -82,7 +105,6 @@ private:
 	QElapsedTimer clock_;
 	QTimer tick_;
 	QTimer saveLater_;
-	void edited();
 };
 
 } // namespace quickoverlay

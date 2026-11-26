@@ -3,6 +3,8 @@
 #include "ui/overlay-dock.hpp"
 #include "controller/overlay-controller.hpp"
 #include "ui/look.hpp"
+#include "ui/item-dialog.hpp"
+#include "ui/lists-dialog.hpp"
 #include "ui/template-editor.hpp"
 
 #include <obs-module.h>
@@ -12,6 +14,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QLocale>
 #include <QMessageBox>
 #include <QPainter>
@@ -94,15 +97,18 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	countdown_ = new QLabel(this);
 	countdown_->setObjectName("countdown");
 	countdown_->setToolTip(text("Dock.Countdown.Tip"));
-	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
-	auto *import = look::iconButton(look::icon::importCsv, text("Dock.Import.Tip"), QStringLiteral("CSV"));
+	// From the left: information, read a file, lists, editor.
 	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
+	auto *import = look::iconButton(look::icon::importCsv, text("Dock.Import.Tip"), QStringLiteral("CSV"));
+	auto *lists = look::iconButton(look::icon::lists, text("Dock.Lists.Tip"), QStringLiteral("L"));
+	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
 	header->addWidget(dot_);
 	header->addWidget(onAir_, 1);
 	header->addWidget(countdown_);
-	header->addWidget(editor);
-	header->addWidget(import);
 	header->addWidget(about);
+	header->addWidget(import);
+	header->addWidget(lists);
+	header->addWidget(editor);
 	column->addLayout(header);
 
 	ready_ = new ElidedLabel(this);
@@ -113,25 +119,29 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	rundown_ = new QListWidget(this);
 	rundown_->setToolTip(text("Dock.Rundown.Tip"));
 	rundown_->setUniformItemSizes(true);
+	// Dragged to reorder; right click for the item's commands.
+	rundown_->setDragDropMode(QAbstractItemView::InternalMove);
+	rundown_->setDefaultDropAction(Qt::MoveAction);
+	rundown_->setContextMenuPolicy(Qt::CustomContextMenu);
 	column->addWidget(rundown_, 1);
 
-	// The director's commands: moving in the rundown on the left, what goes on air on the right.
+	// The operator's flow from left to right: choose (previous, next), TAKE, Continue, and Clear
+	// last, at the edge, away from TAKE.
 	auto *commands = new QHBoxLayout;
 	commands->setSpacing(6);
 	previous_ = look::iconButton(look::icon::previous, text("Dock.Previous.Tip"), QStringLiteral("<"));
 	next_ = look::iconButton(look::icon::next, text("Dock.Next.Tip"), QStringLiteral(">"));
-	cue_ = look::iconButton(look::icon::cue, text("Dock.Cue.Tip"), QStringLiteral("A"));
 	continue_ = look::iconButton(look::icon::continueStep, text("Dock.Continue.Tip"), QStringLiteral(">>"));
 	clear_ = look::iconButton(look::icon::clear, text("Dock.Clear.Tip"), QStringLiteral("X"));
 	take_ = new QPushButton(text("Dock.Take"), this);
 	take_->setObjectName("take");
 	take_->setToolTip(text("Dock.Take.Tip").arg(takeKeys().toString(QKeySequence::NativeText)));
-	for (auto *button : {previous_, next_, cue_})
-		commands->addWidget(button);
+	commands->addWidget(previous_);
+	commands->addWidget(next_);
 	commands->addStretch(1);
-	for (auto *button : {continue_, clear_})
-		commands->addWidget(button);
 	commands->addWidget(take_);
+	commands->addWidget(continue_);
+	commands->addWidget(clear_);
 	column->addLayout(commands);
 
 	auto *shortcut = new QShortcut(takeKeys(), this);
@@ -139,23 +149,33 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 
 	connect(previous_, &QPushButton::clicked, controller, &OverlayController::previous);
 	connect(next_, &QPushButton::clicked, controller, &OverlayController::next);
-	connect(cue_, &QPushButton::clicked, controller, &OverlayController::cue);
 	connect(continue_, &QPushButton::clicked, controller, &OverlayController::continueStep);
 	connect(clear_, &QPushButton::clicked, controller, &OverlayController::clear);
 	connect(take_, &QPushButton::clicked, controller, &OverlayController::take);
 	connect(shortcut, &QShortcut::activated, controller, &OverlayController::take);
 	connect(import, &QPushButton::clicked, this, &OverlayDock::importCsv);
 	connect(editor, &QPushButton::clicked, this, &OverlayDock::showEditor);
+	connect(lists, &QPushButton::clicked, this, &OverlayDock::showLists);
 	connect(about, &QPushButton::clicked, this, &OverlayDock::showAbout);
 	connect(rundown_, &QListWidget::currentRowChanged, this, [this](int row) {
 		if (controller_ && row >= 0 && row != controller_->selected())
 			controller_->select(row);
 	});
-	// A double click prepares the item, as Anteprima.
-	connect(rundown_, &QListWidget::itemDoubleClicked, this, [this] {
-		if (controller_)
-			controller_->cue();
-	});
+	// A double click edits the item.
+	connect(rundown_, &QListWidget::itemDoubleClicked, this,
+		[this](QListWidgetItem *row) { editItem(row->data(Qt::UserRole).toString()); });
+	connect(rundown_, &QWidget::customContextMenuRequested, this, &OverlayDock::showRundownMenu);
+	// A drop moves the row in the list; the controller moves the item, and the list follows it.
+	connect(rundown_->model(), &QAbstractItemModel::rowsMoved, this,
+		[this](const QModelIndex &, int start, int, const QModelIndex &, int row) {
+			if (!controller_)
+				return;
+			const int to = row > start ? row - 1 : row;
+			QTimer::singleShot(0, controller_, [c = controller_, start, to] {
+				if (c)
+					c->moveRundownItem(start, to);
+			});
+		});
 	connect(controller, &OverlayController::stateChanged, this, &OverlayDock::refresh);
 	refresh();
 }
@@ -230,8 +250,7 @@ void OverlayDock::refresh()
 	const bool hasItems = !project.rundown.isEmpty();
 	previous_->setEnabled(controller_->selected() > 0);
 	next_->setEnabled(hasItems && controller_->selected() + 1 < project.rundown.size());
-	cue_->setEnabled(hasItems);
-	take_->setEnabled(channel.hasReady() || hasItems);
+	take_->setEnabled(channel.hasReady());
 	continue_->setEnabled(channel.isOnAir());
 	clear_->setEnabled(channel.isOnAir());
 }
@@ -261,9 +280,83 @@ void OverlayDock::showEditor()
 	editor_->show();
 }
 
+void OverlayDock::showLists()
+{
+	if (!controller_)
+		return;
+	if (!lists_) {
+		auto *dialog = new ListsDialog(controller_, window());
+		dialog->setWindowFlag(Qt::Window);
+		dialog->setAttribute(Qt::WA_DeleteOnClose);
+		lists_ = dialog;
+	}
+	lists_->show();
+	lists_->raise();
+	lists_->activateWindow();
+}
+
+void OverlayDock::showRundownMenu(const QPoint &at)
+{
+	if (!controller_)
+		return;
+	auto *row = rundown_->itemAt(at);
+	const QString id = row ? row->data(Qt::UserRole).toString() : QString();
+	QMenu menu(this);
+	if (!id.isEmpty()) {
+		connect(menu.addAction(text("Rundown.Edit")), &QAction::triggered, this, [this, id] { editItem(id); });
+		connect(menu.addAction(text("Rundown.Duplicate")), &QAction::triggered, controller_,
+			[c = controller_, id] { c->duplicateRundownItem(id); });
+		const int index = rundown_->row(row);
+		auto *up = menu.addAction(text("Rundown.MoveUp"));
+		up->setEnabled(index > 0);
+		connect(up, &QAction::triggered, controller_,
+			[c = controller_, index] { c->moveRundownItem(index, index - 1); });
+		auto *down = menu.addAction(text("Rundown.MoveDown"));
+		down->setEnabled(index + 1 < rundown_->count());
+		connect(down, &QAction::triggered, controller_,
+			[c = controller_, index] { c->moveRundownItem(index, index + 1); });
+	}
+	connect(menu.addAction(text("Rundown.New")), &QAction::triggered, this, &OverlayDock::newItem);
+	connect(menu.addAction(text("Dock.Lists.Tip")), &QAction::triggered, this, &OverlayDock::showLists);
+	if (!id.isEmpty()) {
+		menu.addSeparator();
+		auto *remove = menu.addAction(text("Rundown.Remove"));
+		// The title on air stays on air; only its place in the rundown goes.
+		connect(remove, &QAction::triggered, controller_, [c = controller_, id] { c->removeRundownItem(id); });
+	}
+	menu.exec(rundown_->viewport()->mapToGlobal(at));
+}
+
+void OverlayDock::editItem(const QString &itemId)
+{
+	if (!controller_)
+		return;
+	const auto *item = controller_->project().item(itemId);
+	if (!item)
+		return;
+	ItemDialog dialog(controller_->project(), *item, this);
+	if (dialog.exec() == QDialog::Accepted && controller_)
+		controller_->editRundownItem(dialog.item());
+}
+
+void OverlayDock::newItem()
+{
+	if (!controller_)
+		return;
+	const auto &project = controller_->project();
+	RundownItem item;
+	item.id = newId();
+	item.templateId = project.templates.isEmpty() ? QString() : project.templates.first().id;
+	item.channelId = project.channels.isEmpty() ? QString() : project.channels.first().id;
+	ItemDialog dialog(project, item, this);
+	if (dialog.exec() == QDialog::Accepted && controller_)
+		controller_->addRundownItem(dialog.item());
+}
+
 void OverlayDock::shutdown()
 {
 	delete editor_.data();
+	delete lists_.data();
 }
 
 void OverlayDock::importCsv()

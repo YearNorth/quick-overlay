@@ -12,8 +12,13 @@ Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progett
   - Un campo del template che la lista non ha prende la colonna nella stessa posizione: un CSV con «Nome;Ruolo» riempie `{name}` e `{role}`.
 - **CSV** (`csv.cpp`): virgola, punto e virgola (Excel in italiano) o tabulazione, riconosciuti dall'intestazione; virgolette, a capo dentro un campo, BOM. Rileggendo lo stesso file le righe conservano il loro ID, così la scaletta resta collegata.
 - **Regole del canale** (`channel-state.cpp`, testate): due istanze A/B, una in onda e una pronta. Anteprima prepara nell'istanza libera; TAKE passa a quella (da ciò che è in onda o dal nulla); Continue va al passo successivo e dopo l'ultimo fa uscire la grafica; Clear la fa uscire; l'uscita automatica parte dall'ultimo passo e Take, Continue e Clear la annullano.
-- **Pannello** come EasyMatrix: cosa è in onda (con il passo e il conto alla rovescia dell'uscita), cosa è in anteprima, la scaletta (rosso in onda, arancione in anteprima; doppio clic = Anteprima), e i comandi Precedente, Prossimo, Anteprima, Continue, Clear e **TAKE** (rosso, Ctrl/⌘+Invio). Icone a linea SVG di EasyMatrix. Lettura di un CSV dal pannello.
-- **Hotkey di OBS** per TAKE, Continue, Clear, Anteprima, Prossimo e Precedente (Impostazioni → Tasti di scelta rapida), salvate con la collezione.
+- **Pannello** come EasyMatrix. In alto, da sinistra: informazioni, leggi un CSV, liste, editor. Sotto, ciò che è in onda (con il passo e il conto alla rovescia dell'uscita) e ciò che è pronto per il TAKE.
+  - **Flusso dell'operatore.** L'elemento selezionato nella scaletta è sempre quello pronto per il TAKE: si prepara appena lo si seleziona (pallino arancione). TAKE lo manda in onda (pallino rosso) e sposta la selezione sul successivo, che si prepara a sua volta. Continue porta il titolo in onda al passo successivo e, dopo l'ultimo, lo fa uscire. Clear lo fa uscire subito. Il titolo in onda non è mai «pronto»: selezionarlo e premere TAKE non fa nulla, quindi l'animazione non riparte.
+  - Comandi da sinistra a destra: Precedente, Prossimo, poi TAKE (rosso, Ctrl/⌘+Invio), Continue e Clear all'estremità, lontano dal TAKE.
+  - **Scaletta**: si riordina trascinando o dal menu (Sposta su/giù). Doppio clic: modifica dell'elemento. Clic destro: modifica, duplica, sposta, nuovo elemento, liste, togli dalla scaletta.
+  - **Elemento della scaletta**: etichetta, template, lista e riga (oppure solo valori propri), valori propri campo per campo sopra quelli della lista, uscita automatica come il template, a mano o dopo un tempo proprio.
+- **Liste** (finestra non modale): tabella modificabile, righe e colonne aggiunte, eliminate e rinominate (doppio clic sul titolo), nuova lista, lettura di un CSV, rilettura del file (le righe uguali restano collegate, quelle sparite escono dalla scaletta), righe selezionate aggiunte alla scaletta. Eliminare righe o una lista toglie anche i loro elementi dalla scaletta. Una correzione vale subito per ciò che è pronto; ciò che è in onda cambia al prossimo TAKE.
+- **Hotkey di OBS** per TAKE, Continue, Clear, Prossimo e Precedente (Impostazioni → Tasti di scelta rapida), salvate con la collezione.
 
 - **Motore OBS** (`src/obs/`):
   - la sorgente **QuickOverlay** (Aggiungi sorgente → QuickOverlay) si mette nelle scene dove servono i titoli; grande quanto la tela, disegna il canale. Con EasyMatrix va solo sulle uscite la cui scena la contiene;
@@ -33,9 +38,8 @@ Le azioni del canale sono scritte anche nel log di OBS (`[quick-overlay]`).
 
 ## Prossimi passi
 
-1. Liste modificabili nel pannello, scaletta riordinabile, elementi senza lista.
-2. Richieste vendor obs-websocket per gli stessi comandi, più «imposta campo».
-3. v1.1: codice QR, più canali, preset overlay.
+1. Richieste vendor obs-websocket per gli stessi comandi, più «imposta campo».
+2. v1.1: codice QR, più canali, preset overlay.
 
 ## Requisiti
 
@@ -90,7 +94,7 @@ scripts/check-windows-dll.sh build-release-win-arm64/quick-overlay.dll arm64
 - `src/controller/`: il controller sul thread Qt, che esegue i comandi da pannello e hotkey
 - `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`) e il motore del canale (scene A/B, transizione)
 - `src/surface/`: superficie `obs_display` (da MultiMonitor)
-- `src/ui/`: stile e icone (da EasyMatrix), il pannello, l'editor e la sua anteprima
+- `src/ui/`: stile e icone (da EasyMatrix), il pannello, l'editor e la sua anteprima, le liste, l'elemento della scaletta
 - `tests/`: test del modello, del CSV e del canale (`ctest --test-dir build-release-mac`)
 - `data/locale/`: traduzioni (en-US, it-IT)
 - `cmake/`: toolchain clang-cl per Windows, Info.plist e risorsa di versione

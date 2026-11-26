@@ -115,6 +115,28 @@ int main()
 		      "rundown: a removed row leaves the item empty, not broken");
 	}
 
+	// ---- Rundown and lists stay consistent
+	{
+		Project q = p;
+		check(q.moveRundownItem(2, 0) && q.rundown[0].id == own.id && q.rundown[1].id == fromRow.id,
+		      "moveRundownItem: to the top");
+		check(!q.moveRundownItem(0, 3) && !q.moveRundownItem(-1, 0) && !q.moveRundownItem(1, 1),
+		      "moveRundownItem: out of range or in place refused");
+		q.removeRows(speakers.id, {speakers.rows[0].id});
+		check(q.lists.first().rows.size() == 1 && q.rundown.size() == 2 && !q.item(fromRow.id),
+		      "removeRows: the row and its rundown item go");
+		q.removeList(speakers.id);
+		check(q.lists.isEmpty() && q.rundown.size() == 1 && q.rundown.first().id == own.id,
+		      "removeList: its items go, items without a list stay");
+		q.removeRundownItems({own.id});
+		check(q.rundown.isEmpty(), "removeRundownItems");
+		const auto added = p.itemsForRows(speakers.id, {speakers.rows[1].id, speakers.rows[0].id});
+		check(added.size() == 2 && added[0].rowId == speakers.rows[0].id && added[0].templateId == tpl &&
+			      added[0].channelId == channel && added[0].id != added[1].id,
+		      "itemsForRows: in the list's order, with the first template and channel");
+		check(p.itemsForRows("missing", {"x"}).isEmpty(), "itemsForRows: unknown list");
+	}
+
 	// ---- JSON round trip
 	{
 		const QByteArray json = p.toJson();

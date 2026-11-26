@@ -65,7 +65,6 @@ Command commands[] = {
 	{"quick_overlay.take", "Hotkey.Take", &OverlayController::take},
 	{"quick_overlay.continue", "Hotkey.Continue", &OverlayController::continueStep},
 	{"quick_overlay.clear", "Hotkey.Clear", &OverlayController::clear},
-	{"quick_overlay.cue", "Hotkey.Cue", &OverlayController::cue},
 	{"quick_overlay.next", "Hotkey.Next", &OverlayController::next},
 	{"quick_overlay.previous", "Hotkey.Previous", &OverlayController::previous},
 };

@@ -8,6 +8,8 @@
 #include <QSet>
 #include <QUuid>
 
+#include <algorithm>
+
 namespace quickoverlay {
 
 QString newId()
@@ -214,6 +216,70 @@ int Project::autoOutFor(const RundownItem &it) const
 		return it.autoOutMs;
 	const auto *t = findTemplate(it.templateId);
 	return t ? t->autoOutMs : 0;
+}
+
+// ---- Rundown and lists ------------------------------------------------------------------------
+
+bool Project::moveRundownItem(int from, int to)
+{
+	if (from < 0 || from >= rundown.size() || to < 0 || to >= rundown.size() || from == to)
+		return false;
+	rundown.move(from, to);
+	return true;
+}
+
+void Project::removeRundownItems(const QStringList &ids)
+{
+	rundown.erase(std::remove_if(rundown.begin(), rundown.end(),
+				     [&](const RundownItem &it) { return ids.contains(it.id); }),
+		      rundown.end());
+}
+
+void Project::removeRows(const QString &listId, const QStringList &rowIds)
+{
+	for (auto &l : lists)
+		if (l.id == listId)
+			l.rows.erase(std::remove_if(l.rows.begin(), l.rows.end(),
+						    [&](const DataRow &r) { return rowIds.contains(r.id); }),
+				     l.rows.end());
+	rundown.erase(
+		std::remove_if(rundown.begin(), rundown.end(),
+			       [&](const RundownItem &it) { return it.listId == listId && rowIds.contains(it.rowId); }),
+		rundown.end());
+}
+
+void Project::removeList(const QString &listId)
+{
+	lists.erase(std::remove_if(lists.begin(), lists.end(), [&](const DataList &l) { return l.id == listId; }),
+		    lists.end());
+	rundown.erase(std::remove_if(rundown.begin(), rundown.end(),
+				     [&](const RundownItem &it) { return it.listId == listId; }),
+		      rundown.end());
+}
+
+QVector<RundownItem> Project::itemsForRows(const QString &listId, const QStringList &rowIds,
+					   const QString &templateId) const
+{
+	QVector<RundownItem> items;
+	const auto *l = list(listId);
+	if (!l)
+		return items;
+	const QString tpl = findTemplate(templateId) ? templateId
+			    : templates.isEmpty()    ? QString()
+						     : templates.first().id;
+	const QString channel = channels.isEmpty() ? QString() : channels.first().id;
+	// In the list's order, whatever the order of the ids.
+	for (const auto &r : l->rows)
+		if (rowIds.contains(r.id)) {
+			RundownItem it;
+			it.id = newId();
+			it.templateId = tpl;
+			it.channelId = channel;
+			it.listId = listId;
+			it.rowId = r.id;
+			items.append(it);
+		}
+	return items;
 }
 
 // ---- JSON --------------------------------------------------------------------------------------

@@ -30,13 +30,14 @@ QString styleSheet();
 namespace icon {
 extern const char *previous;
 extern const char *next;
-extern const char *cue; // Anteprima: the eye of EasyMatrix.
 extern const char *continueStep;
 extern const char *clear; // The cross of EasyMatrix.
 extern const char *importCsv;
 extern const char *info;
+extern const char *lists;  // EasyMatrix's list: the lists' editor.
 extern const char *editor; // EasyMatrix's layers: the templates' editor.
 extern const char *plus;
+extern const char *reload;
 extern const char *trash;
 extern const char *up;
 extern const char *down;
