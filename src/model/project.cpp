@@ -91,8 +91,8 @@ Theme defaultTheme(const QString &name)
 	theme.colors.insert(themeKey::secondary, QStringLiteral("#23242B"));
 	theme.colors.insert(themeKey::text, QStringLiteral("#FFFFFF"));
 	theme.colors.insert(themeKey::background, QStringLiteral("#E623242B"));
-	theme.fonts.insert(themeKey::titles, {QStringLiteral("Helvetica"), 44, true, false});
-	theme.fonts.insert(themeKey::body, {QStringLiteral("Helvetica"), 30, false, false});
+	theme.fonts.insert(themeKey::titles, {QStringLiteral("Arial"), 44, true, false});
+	theme.fonts.insert(themeKey::body, {QStringLiteral("Arial"), 30, false, false});
 	return theme;
 }
 
@@ -399,7 +399,7 @@ QByteArray Project::toJson() const
 
 	QJsonArray channelsJson;
 	for (const auto &c : channels)
-		channelsJson.append(QJsonObject{{"id", c.id}, {"name", c.name}});
+		channelsJson.append(QJsonObject{{"id", c.id}, {"name", c.name}, {"transitionMs", c.transitionMs}});
 	root.insert("channels", channelsJson);
 
 	return QJsonDocument(root).toJson(QJsonDocument::Compact);
@@ -466,6 +466,7 @@ Project Project::fromJson(const QByteArray &json)
 
 	p.channels = readList<Channel>(root.value("channels"), [](const QJsonObject &o, Channel &c) {
 		c.name = o.value("name").toString();
+		c.transitionMs = qBound(0, o.value("transitionMs").toInt(800), 10000);
 		return true;
 	});
 
@@ -482,7 +483,7 @@ Project Project::fromJson(const QByteArray &json)
 
 	// Every project has a channel to play on; the defaults only fill what is missing.
 	if (p.channels.isEmpty())
-		p.channels.append({newId(), QStringLiteral("1")});
+		p.channels.append({newId(), QStringLiteral("1"), 800});
 	if (p.themes.isEmpty())
 		p.themes.append(defaultTheme(QStringLiteral("Default")));
 	if (!p.theme(p.activeThemeId))
@@ -495,7 +496,7 @@ Project Project::defaults()
 	Project p;
 	p.themes.append(defaultTheme(QStringLiteral("Default")));
 	p.activeThemeId = p.themes.first().id;
-	p.channels.append({newId(), QStringLiteral("1")});
+	p.channels.append({newId(), QStringLiteral("1"), 800});
 
 	// A lower third with two steps: name first, then the role under it.
 	OverlayTemplate lt;

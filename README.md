@@ -2,7 +2,7 @@
 
 Plugin OBS della suite YearNorth: titoli guidati da dati e overlay per eventi live (scaletta, temi, Take, Continue, uscita automatica). Funziona da solo e si integra con EasyMatrix e FlyingLayers quando ci sono.
 
-Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progetto»). Stato: 0.1.0, scheletro con modello dati e pannello; **non disegna ancora nulla in OBS**.
+Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progetto»). Stato: 0.1.0, modello dati, pannello e motore OBS per un canale. L'editor non c'è ancora: si usa il template predefinito.
 
 ## Cosa c'è nella 0.1.0
 
@@ -15,15 +15,22 @@ Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progett
 - **Pannello** come EasyMatrix: cosa è in onda (con il passo e il conto alla rovescia dell'uscita), cosa è in anteprima, la scaletta (rosso in onda, arancione in anteprima; doppio clic = Anteprima), e i comandi Precedente, Prossimo, Anteprima, Continue, Clear e **TAKE** (rosso, Ctrl/⌘+Invio). Icone a linea SVG di EasyMatrix. Lettura di un CSV dal pannello.
 - **Hotkey di OBS** per TAKE, Continue, Clear, Anteprima, Prossimo e Precedente (Impostazioni → Tasti di scelta rapida), salvate con la collezione.
 
-Le azioni del canale (prepara, entra, passo, esce) sono scritte nel log di OBS (`[quick-overlay]`) e emesse dal controller (`channelActions`): le userà il motore di disegno.
+- **Motore OBS** (`src/obs/`):
+  - la sorgente **QuickOverlay** (Aggiungi sorgente → QuickOverlay) si mette nelle scene dove servono i titoli; grande quanto la tela, disegna il canale. Con EasyMatrix va solo sulle uscite la cui scena la contiene;
+  - il canale è fatto di tre scene private (A, B e una vuota) e di una transizione privata. Anteprima ricostruisce la scena libera dal template e dai dati; TAKE fa la transizione verso di essa, l'uscita verso la scena vuota; Continue mostra o nasconde i livelli con una dissolvenza di 300 ms;
+  - la transizione è una copia privata di **FlyingLayers** se è installato (quella dell'utente, con le sue impostazioni, se ne ha una tra le transizioni di OBS), altrimenti una Dissolvenza. Durata per canale, 800 ms di partenza;
+  - i livelli senza campi (fasce, loghi) sono la stessa sorgente in A e B: passando da un relatore all'altro restano fermi e cambia solo il testo;
+  - come in EasyMatrix la fine della transizione si legge dal suo tempo (una transizione privata non finisce da sola), e una Anteprima chiesta durante una transizione aspetta la fine;
+  - testi con le fonti di testo di OBS (FreeType su macOS, GDI+ su Windows), ridotti se più lunghi del loro riquadro; posizioni scalate dalla dimensione del template a quella della tela.
+
+Le azioni del canale sono scritte anche nel log di OBS (`[quick-overlay]`).
 
 ## Prossimi passi
 
-1. Motore OBS: due scene private per canale con i livelli del template, la sorgente **canale** da aggiungere alle scene, la copia privata della transizione (FlyingLayers se installato, altrimenti Dissolvenza).
-2. Editor non modale: aspetto del template, tema e **anteprima** dell'istanza pronta.
-3. Liste modificabili nel pannello, scaletta riordinabile, elementi senza lista.
-4. Richieste vendor obs-websocket per gli stessi comandi, più «imposta campo».
-5. v1.1: codice QR, più canali, preset overlay.
+1. Editor non modale: aspetto del template, tema e **anteprima** dell'istanza pronta.
+2. Liste modificabili nel pannello, scaletta riordinabile, elementi senza lista.
+3. Richieste vendor obs-websocket per gli stessi comandi, più «imposta campo».
+4. v1.1: codice QR, più canali, preset overlay.
 
 ## Requisiti
 
@@ -76,6 +83,7 @@ scripts/check-windows-dll.sh build-release-win-arm64/quick-overlay.dll arm64
 - `src/plugin-main.cpp`: caricamento del modulo, dock, hotkey, salvataggio nella collezione, eventi di OBS
 - `src/model/`: temi, template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; regole del canale (Anteprima, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
 - `src/controller/`: il controller sul thread Qt, che esegue i comandi da pannello e hotkey
+- `src/obs/`: la sorgente QuickOverlay e il motore del canale (scene A/B, livelli, transizione)
 - `src/ui/`: stile e icone (da EasyMatrix), il pannello
 - `tests/`: test del modello, del CSV e del canale (`ctest --test-dir build-release-mac`)
 - `data/locale/`: traduzioni (en-US, it-IT)

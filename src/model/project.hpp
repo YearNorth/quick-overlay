@@ -136,6 +136,9 @@ struct RundownItem {
 struct Channel {
 	QString id;
 	QString name;
+	// Length of the channel's transitions (TAKE, out, from one title to the next). A title has its
+	// own pace, so not OBS's scene transition duration.
+	int transitionMs = 800;
 };
 
 // ---- Project -----------------------------------------------------------------------------------

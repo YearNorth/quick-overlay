@@ -23,6 +23,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QPointer>
 
 #include "controller/overlay-controller.hpp"
+#include "obs/channel-source.hpp"
+#include "obs/overlay-renderer.hpp"
 #include "ui/overlay-dock.hpp"
 
 OBS_DECLARE_MODULE()
@@ -44,6 +46,7 @@ using quickoverlay::OverlayController;
 
 constexpr const char *kDockId = "yearnorth-quickoverlay-dock";
 QPointer<OverlayController> controller;
+QPointer<quickoverlay::OverlayRenderer> renderer;
 QPointer<quickoverlay::OverlayDock> dock;
 bool registered = false;
 // Key of the project in the scene collection: templates and rundown belong to the show.
@@ -111,7 +114,13 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 	if (!controller)
 		return;
 	controller->handleFrontendEvent(event);
+	// Scenes and sources of the outgoing collection are let go at CLEANUP, as EasyMatrix does; at
+	// EXIT everything of ours is released before libobs checks that nothing is held.
+	if (renderer && event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
+		renderer->reset();
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
+		if (renderer)
+			renderer->shutdown();
 		obs_frontend_remove_save_callback(on_save_load, nullptr);
 		obs_frontend_remove_event_callback(on_frontend_event, nullptr);
 		registered = false;
@@ -122,7 +131,11 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 
 bool obs_module_load(void)
 {
+	quickoverlay::channelsource::registerSource();
 	controller = new OverlayController;
+	renderer = new quickoverlay::OverlayRenderer(controller, controller);
+	QObject::connect(controller, &OverlayController::channelActions, renderer,
+			 &quickoverlay::OverlayRenderer::apply);
 	dock = new quickoverlay::OverlayDock(controller);
 	if (!obs_frontend_add_dock_by_id(kDockId, obs_module_text("QuickOverlay.DockTitle"), dock)) {
 		blog(LOG_ERROR, "[quick-overlay] failed to register dock '%s'", kDockId);
@@ -154,6 +167,8 @@ void obs_module_unload(void)
 			obs_hotkey_unregister(c.id);
 			c.id = OBS_INVALID_HOTKEY_ID;
 		}
+	if (renderer)
+		renderer->shutdown();
 	if (controller)
 		controller->shutdown();
 	delete dock;

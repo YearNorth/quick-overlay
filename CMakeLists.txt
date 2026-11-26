@@ -72,6 +72,8 @@ target_link_libraries(qo-model PUBLIC Qt6::Core)
 add_library(quick-overlay MODULE
   src/plugin-main.cpp
   src/controller/overlay-controller.cpp src/controller/overlay-controller.hpp
+  src/obs/channel-source.cpp src/obs/channel-source.hpp
+  src/obs/overlay-renderer.cpp src/obs/overlay-renderer.hpp
   src/ui/look.cpp src/ui/look.hpp
   src/ui/overlay-dock.cpp src/ui/overlay-dock.hpp)
 target_include_directories(quick-overlay PRIVATE src)

@@ -126,6 +126,7 @@ int main()
 		      "json: layer steps");
 		check(r.lists.first().rows[1].values == QStringList({"Marco Bianchi"}), "json: list rows");
 		check(r.activeThemeId == p.activeThemeId, "json: active theme");
+		check(r.channels.first().transitionMs == 800, "json: channel transition length");
 	}
 
 	// ---- Robust reading
