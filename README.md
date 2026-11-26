@@ -11,7 +11,7 @@ Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progett
   - Un elemento della **scaletta** punta a una riga di una lista, non la copia: una correzione nella lista vale anche lì. Può avere valori propri sopra quelli della riga e un'uscita automatica sua.
   - Un campo del template che la lista non ha prende la colonna nella stessa posizione: un CSV con «Nome;Ruolo» riempie `{name}` e `{role}`.
 - **CSV** (`csv.cpp`): virgola, punto e virgola (Excel in italiano) o tabulazione, riconosciuti dall'intestazione; virgolette, a capo dentro un campo, BOM. Rileggendo lo stesso file le righe conservano il loro ID, così la scaletta resta collegata.
-- **Regole del canale** (`channel-state.cpp`, testate): due istanze A/B, una in onda e una pronta. Anteprima prepara nell'istanza libera; TAKE passa a quella (da ciò che è in onda o dal nulla); Continue va al passo successivo e dopo l'ultimo fa uscire la grafica; Clear la fa uscire; l'uscita automatica parte dall'ultimo passo e Take, Continue e Clear la annullano.
+- **Regole del canale** (`channel-state.cpp`, testate): due istanze A/B, una in onda e una pronta. selezionare un elemento lo prepara nell'istanza libera; TAKE passa a quella (da ciò che è in onda o dal nulla); Continue va al passo successivo e dopo l'ultimo fa uscire la grafica; Clear la fa uscire; l'uscita automatica parte dall'ultimo passo e Take, Continue e Clear la annullano.
 - **Pannello** come EasyMatrix. In alto, da sinistra: informazioni, leggi un CSV, liste, editor. Sotto, ciò che è in onda (con il passo e il conto alla rovescia dell'uscita) e ciò che è pronto per il TAKE.
   - **Flusso dell'operatore.** L'elemento selezionato nella scaletta è sempre quello pronto per il TAKE: si prepara appena lo si seleziona (pallino arancione). TAKE lo manda in onda (pallino rosso) e sposta la selezione sul successivo, che si prepara a sua volta. Continue porta il titolo in onda al passo successivo e, dopo l'ultimo, lo fa uscire. Clear lo fa uscire subito. Il titolo in onda non è mai «pronto»: selezionarlo e premere TAKE non fa nulla, quindi l'animazione non riparte.
   - Comandi da sinistra a destra: Precedente, Prossimo, poi TAKE (rosso, Ctrl/⌘+Invio), Continue e Clear all'estremità, lontano dal TAKE.
@@ -22,16 +22,16 @@ Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progett
 
 - **Motore OBS** (`src/obs/`):
   - la sorgente **QuickOverlay** (Aggiungi sorgente → QuickOverlay) si mette nelle scene dove servono i titoli; grande quanto la tela, disegna il canale. Con EasyMatrix va solo sulle uscite la cui scena la contiene;
-  - il canale è fatto di tre scene private (A, B e una vuota) e di una transizione privata. Anteprima ricostruisce la scena libera dal template e dai dati; TAKE fa la transizione verso di essa, l'uscita verso la scena vuota; Continue mostra o nasconde i livelli con una dissolvenza di 300 ms;
+  - il canale è fatto di tre scene private (A, B e una vuota) e di una transizione privata. preparare un elemento ricostruisce la scena libera dal template e dai dati; TAKE fa la transizione verso di essa, l'uscita verso la scena vuota; Continue mostra o nasconde i livelli con una dissolvenza di 300 ms;
   - la transizione è una copia privata di **FlyingLayers** se è installato (quella dell'utente, con le sue impostazioni, se ne ha una tra le transizioni di OBS), altrimenti una Dissolvenza. Durata per canale, 800 ms di partenza;
   - i livelli senza campi (fasce, loghi) sono la stessa sorgente in A e B: passando da un relatore all'altro restano fermi e cambia solo il testo;
-  - come in EasyMatrix la fine della transizione si legge dal suo tempo (una transizione privata non finisce da sola), e una Anteprima chiesta durante una transizione aspetta la fine;
+  - come in EasyMatrix la fine della transizione si legge dal suo tempo (una transizione privata non finisce da sola), e una preparazione chiesta durante una transizione aspetta la fine;
   - testi con le fonti di testo di OBS (FreeType su macOS, GDI+ su Windows), ridotti se più lunghi del loro riquadro; posizioni scalate dalla dimensione del template a quella della tela.
 
 - **Editor** (icona dei livelli nel pannello), non modale: resta aperto durante lo spettacolo accanto al pannello, i cui comandi e hotkey continuano a funzionare.
   - *Template*: scelta, nuovo (copia), eliminazione; nome, passi, uscita automatica; livelli (testo, colore, immagine) con ordine, posizione e dimensione, testo con i campi `{nome}`, colore e font del tema o propri, immagine o logo del tema, passi in cui il livello è visibile; durata della transizione del canale.
   - *Tema*: tema attivo, nuovo (copia), eliminazione; nome, quattro colori (principale, secondario, testo, sfondo), font dei titoli e del testo, logo.
-  - *Anteprima*: disegnata da OBS con lo stesso codice del canale (`layer-scene.cpp`), su un fondo grigio per vedere la trasparenza. Mostra ciò che è in anteprima, oppure un elemento della scaletta o i nomi dei campi, a un passo scelto. Clic per scegliere un livello, trascinamento per spostarlo, angolo in basso a destra per ridimensionarlo, frecce per 1 pixel (Maiusc: 10).
+  - *Anteprima*: disegnata da OBS con lo stesso codice del canale (`layer-scene.cpp`), su un fondo grigio per vedere la trasparenza. Mostra ciò che è pronto per il TAKE, oppure un elemento della scaletta o i nomi dei campi, a un passo scelto. Clic per scegliere un livello, trascinamento per spostarlo, angolo in basso a destra per ridimensionarlo, frecce per 1 pixel (Maiusc: 10).
   - Ogni modifica vale subito: l'elemento in anteprima viene preparato di nuovo, quello in onda cambia al prossimo TAKE. Una fascia modificata diventa una nuova sorgente, così quella in onda non cambia. *Annulla le modifiche* rimette template e temi com'erano all'apertura. Il salvataggio nella collezione avviene un secondo dopo l'ultima modifica.
 
 Le azioni del canale sono scritte anche nel log di OBS (`[quick-overlay]`).
@@ -90,7 +90,7 @@ scripts/check-windows-dll.sh build-release-win-arm64/quick-overlay.dll arm64
 ## Struttura
 
 - `src/plugin-main.cpp`: caricamento del modulo, dock, hotkey, salvataggio nella collezione, eventi di OBS
-- `src/model/`: temi, template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; regole del canale (Anteprima, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
+- `src/model/`: temi, template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; regole del canale (preparazione, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
 - `src/controller/`: il controller sul thread Qt, che esegue i comandi da pannello e hotkey
 - `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`) e il motore del canale (scene A/B, transizione)
 - `src/surface/`: superficie `obs_display` (da MultiMonitor)
