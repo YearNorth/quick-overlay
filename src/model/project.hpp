@@ -53,6 +53,13 @@ inline constexpr const char *titles = "titles";
 inline constexpr const char *body = "body";
 } // namespace themeKey
 
+// The themes every new collection starts with, and the editor offers to add: modern, calibrated for
+// video (contrast, sizes), with fonts present on both macOS and Windows. Each has a stable key; its
+// name is the one set with setPresetThemeNames (the plugin's language), else the key.
+QStringList presetThemeKeys();
+Theme presetTheme(const QString &key);
+void setPresetThemeNames(const QHash<QString, QString> &names);
+// A new theme: the first preset, with this name.
 Theme defaultTheme(const QString &name);
 
 // ---- Template ----------------------------------------------------------------------------------
@@ -116,7 +123,8 @@ struct DataList {
 	QString name;
 	QStringList columns;
 	QVector<DataRow> rows;
-	QString sourcePath; // The CSV it was read from, if any.
+	QString sourcePath; // The file (CSV, Excel) or the link it was read from, if any.
+	QString sheet;      // For an Excel workbook: the sheet, by name.
 
 	const DataRow *row(const QString &rowId) const;
 	QHash<QString, QString> valuesOf(const DataRow &row) const;

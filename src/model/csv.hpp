@@ -23,6 +23,10 @@ struct ReadResult {
 // The separator is the one of ',' ';' '\t' that appears most in the header, outside quotes.
 ReadResult parse(const QByteArray &data);
 
+// A table from any reader (CSV, Excel): the first record is the header. Empty rows and unnamed,
+// empty columns at the end are dropped; unnamed or repeated columns get names of their own.
+ReadResult fromRecords(const QVector<QStringList> &records);
+
 // Keeps the ids of rows already in `list`: a row keeps its id when the value in its first column
 // is unchanged (and, among equal values, by order), so rundown items still point to the same row
 // after the file is read again. New rows get new ids.

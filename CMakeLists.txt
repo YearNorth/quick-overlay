@@ -30,6 +30,8 @@ if(NOT CMAKE_CROSSCOMPILING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.deps/qt6/li
 endif()
 # OBS 33.0.1 ships Qt 6.11.1.
 find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Widgets)
+# QZipReader (QtCore's private zip reader, exported by the QtCore OBS ships) reads Excel workbooks.
+find_package(Qt6 6.11 REQUIRED COMPONENTS CorePrivate)
 
 if(NOT EXISTS "${OBS_SOURCE_DIR}/libobs/obs.h")
   message(FATAL_ERROR "OBS headers missing: run scripts/bootstrap-macos.py (and scripts/bootstrap-windows-cross.sh for Windows).")
@@ -65,14 +67,16 @@ file(GLOB QUICKOVERLAY_LOCALES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/da
 add_library(qo-model STATIC
   src/model/project.cpp src/model/project.hpp
   src/model/csv.cpp src/model/csv.hpp
-  src/model/channel-state.cpp src/model/channel-state.hpp)
+  src/model/channel-state.cpp src/model/channel-state.hpp
+  src/model/sources.cpp src/model/sources.hpp)
 target_include_directories(qo-model PUBLIC src)
-target_link_libraries(qo-model PUBLIC Qt6::Core)
+target_link_libraries(qo-model PUBLIC Qt6::Core PRIVATE Qt6::CorePrivate)
 
 add_library(quick-overlay MODULE
   src/plugin-main.cpp
   src/controller/overlay-controller.cpp src/controller/overlay-controller.hpp
   src/obs/channel-source.cpp src/obs/channel-source.hpp
+  src/net/http-get.cpp src/net/http-get.hpp
   src/obs/layer-scene.cpp src/obs/layer-scene.hpp
   src/surface/render-surface.cpp src/surface/render-surface.hpp
   src/ui/template-preview.cpp src/ui/template-preview.hpp
@@ -87,6 +91,13 @@ target_link_libraries(quick-overlay PRIVATE qo-model OBS::libobs OBS::obs-fronte
 target_compile_definitions(quick-overlay PRIVATE QT_NO_KEYWORDS
   QUICKOVERLAY_VERSION="${PROJECT_VERSION}" QUICKOVERLAY_TESTED_OBS="${QUICKOVERLAY_TESTED_OBS}")
 set_target_properties(quick-overlay PROPERTIES PREFIX "")
+# Links (Google Sheets) are downloaded with the system's own library: libcurl on macOS, WinHTTP
+# on Windows. Qt Network is not used: OBS ships it without its TLS plugins.
+if(APPLE)
+  target_link_libraries(quick-overlay PRIVATE curl)
+elseif(WIN32)
+  target_link_libraries(quick-overlay PRIVATE winhttp)
+endif()
 
 if(APPLE)
   # OBS reads the module's data (locale/) from the bundle's Resources folder.
@@ -125,9 +136,10 @@ endforeach()
 option(QUICKOVERLAY_BUILD_TESTS "Build the tests" ON)
 if(QUICKOVERLAY_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   enable_testing()
-  foreach(_test model csv channel)
+  foreach(_test model csv channel sources)
     add_executable(qo-${_test}-tests tests/${_test}-tests.cpp)
-    target_link_libraries(qo-${_test}-tests PRIVATE qo-model)
+    # QtGui for QColor: the model tests check the preset themes' contrast.
+    target_link_libraries(qo-${_test}-tests PRIVATE qo-model Qt6::Gui Qt6::CorePrivate)
     add_test(NAME ${_test} COMMAND qo-${_test}-tests)
   endforeach()
 endif()

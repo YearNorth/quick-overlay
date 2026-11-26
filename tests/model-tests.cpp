@@ -4,7 +4,12 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QColor>
 #include <QJsonObject>
+#include <QSet>
+
+#include <algorithm>
+#include <cmath>
 
 #include <cstdio>
 
@@ -39,19 +44,58 @@ int main()
 	// ---- Defaults
 	const Project d = Project::defaults();
 	{
-		check(d.themes.size() == 1 && d.activeTheme() == &d.themes.first(), "defaults: one active theme");
+		check(d.themes.size() == presetThemeKeys().size() && d.activeTheme() == &d.themes.first(),
+		      "defaults: the preset themes, the first active");
 		check(d.channels.size() == 1, "defaults: one channel");
 		check(d.templates.size() == 1 && d.templates.first().steps == 2 &&
 			      d.templates.first().autoOutMs == 8000,
 		      "defaults: a two-step lower third that goes out by itself");
 		check(d.templates.first().fields() == QStringList({"name", "role"}), "defaults: template fields");
-		check(d.resolveColor("theme:primary") == QStringLiteral("#4C7FE0"), "resolveColor: theme reference");
+		check(d.resolveColor("theme:primary") == QStringLiteral("#3D7BFF"), "resolveColor: theme reference");
 		check(d.resolveColor("#112233") == QStringLiteral("#112233"), "resolveColor: literal colour");
 		check(d.resolveColor("theme:nothing").isEmpty(), "resolveColor: unknown key is empty");
 		const auto &name = d.templates.first().layers[2];
-		check(d.resolveFont(name).bold && d.resolveFont(name).size == 44, "resolveFont: theme font");
+		check(d.resolveFont(name).bold && d.resolveFont(name).size == 46, "resolveFont: theme font");
 		const auto &role = d.templates.first().layers[3];
 		check(!role.visibleInStep(0) && role.visibleInStep(1), "steps: the role appears at the second step");
+	}
+
+	// ---- Preset themes: complete, distinct, legible
+	{
+		const auto keys = presetThemeKeys();
+		QSet<QString> backgrounds;
+		bool complete = true;
+		bool legible = true;
+		for (const auto &key : keys) {
+			const Theme t = presetTheme(key);
+			for (const char *k :
+			     {themeKey::primary, themeKey::secondary, themeKey::text, themeKey::background})
+				complete = complete && QColor(t.colors.value(k)).isValid();
+			for (const char *k : {themeKey::titles, themeKey::body})
+				complete = complete && !t.fonts.value(k).family.isEmpty() &&
+					   t.fonts.value(k).size >= 24;
+			// Text on its band: WCAG contrast of at least 7:1 (AAA), as titles are read at a distance.
+			auto luminance = [](const QColor &c) {
+				auto channel = [](double v) {
+					return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+				};
+				return 0.2126 * channel(c.redF()) + 0.7152 * channel(c.greenF()) +
+				       0.0722 * channel(c.blueF());
+			};
+			const double a = luminance(QColor(t.colors.value(themeKey::text)));
+			const double b = luminance(QColor(t.colors.value(themeKey::background)));
+			legible = legible && (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05) >= 7.0;
+			backgrounds.insert(t.colors.value(themeKey::background));
+		}
+		check(keys.size() >= 6 && complete, "presets: every colour and font set");
+		check(legible, "presets: text on band contrast at least 7:1");
+		check(backgrounds.size() == keys.size(), "presets: each looks different");
+		setPresetThemeNames({{"dark", "Scuro"}});
+		check(presetTheme("dark").name == QStringLiteral("Scuro") &&
+			      presetTheme("light").name == QStringLiteral("light"),
+		      "presets: names from the plugin's language, else the key");
+		check(presetTheme("dark").id != presetTheme("dark").id, "presets: a new id each time");
+		setPresetThemeNames({});
 	}
 
 	// ---- Changing theme changes every template

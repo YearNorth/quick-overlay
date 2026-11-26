@@ -50,12 +50,13 @@ ListsDialog::ListsDialog(OverlayController *controller, QWidget *parent) : QDial
 
 	lists_ = new QComboBox;
 	auto *newList = look::iconButton(look::icon::plus, text("Lists.New.Tip"), QStringLiteral("+"));
-	auto *import = look::iconButton(look::icon::importCsv, text("Dock.Import.Tip"), QStringLiteral("CSV"));
 	reload_ = look::iconButton(look::icon::reload, text("Lists.Reload.Tip"), QStringLiteral("R"));
+	auto *hint = new QLabel(text("Lists.Import.Hint"));
+	hint->setObjectName("muted");
 	removeList_ = look::iconButton(look::icon::trash, text("Lists.Remove.Tip"), QStringLiteral("-"));
 	auto *top = new QHBoxLayout;
 	top->addWidget(lists_, 1);
-	for (auto *b : {newList, import, reload_, removeList_})
+	for (auto *b : {newList, reload_, removeList_})
 		top->addWidget(b);
 
 	name_ = new QLineEdit;
@@ -93,6 +94,7 @@ ListsDialog::ListsDialog(OverlayController *controller, QWidget *parent) : QDial
 
 	auto *column = new QVBoxLayout(this);
 	column->addLayout(top);
+	column->addWidget(hint);
 	column->addLayout(nameRow);
 	column->addWidget(table_, 1);
 	column->addLayout(bottom);
@@ -111,7 +113,6 @@ ListsDialog::ListsDialog(OverlayController *controller, QWidget *parent) : QDial
 		listId_ = l.id;
 		controller_->editList(l);
 	});
-	connect(import, &QPushButton::clicked, this, &ListsDialog::importCsv);
 	connect(reload_, &QPushButton::clicked, this, [this] {
 		QString error;
 		if (!controller_->reloadList(listId_, &error))
@@ -249,22 +250,6 @@ QStringList ListsDialog::selectedRowIds() const
 		if (r < l->rows.size())
 			ids.append(l->rows[r].id);
 	return ids;
-}
-
-void ListsDialog::importCsv()
-{
-	const QString path = QFileDialog::getOpenFileName(this, text("Import.Title"), QString(), text("Import.Filter"));
-	if (path.isEmpty())
-		return;
-	QString error;
-	if (!controller_->importCsv(path, &error)) {
-		QMessageBox::warning(this, text("Import.Title"), text("Import.Failed").arg(path, error));
-		return;
-	}
-	for (const auto &l : controller_->project().lists)
-		if (l.sourcePath == QFileInfo(path).absoluteFilePath())
-			listId_ = l.id;
-	refresh();
 }
 
 void ListsDialog::refresh()

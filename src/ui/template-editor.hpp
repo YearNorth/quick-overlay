@@ -9,6 +9,7 @@
 #include "model/project.hpp"
 
 #include <QDialog>
+#include <QHash>
 #include <QPointer>
 
 #include <functional>
@@ -42,6 +43,9 @@ public:
 	// Stops the preview drawing at once; the owner deletes the editor a little later.
 	void retirePreview();
 
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
 	// Widgets from the project; `updating_` keeps their signals from writing back.
 	void refresh();
@@ -67,7 +71,8 @@ private:
 	QString templateId_;
 	QString layerId_;
 	bool updating_ = false;
-	QString lastReady_; // The preview jumps to a new ready item, and only then.
+	QHash<QObject *, QWidget *> pages_; // Scroll area viewport → its page, kept as wide as it.
+	QString lastReady_;                 // The preview jumps to a new ready item, and only then.
 
 	std::unique_ptr<PreviewScene> scene_;
 	TemplatePreview *preview_ = nullptr;

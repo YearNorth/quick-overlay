@@ -2,6 +2,7 @@
 // Copyright (C) 2026 YearNorth
 #include "ui/overlay-dock.hpp"
 #include "controller/overlay-controller.hpp"
+#include "model/sources.hpp"
 #include "ui/look.hpp"
 #include "ui/item-dialog.hpp"
 #include "ui/lists-dialog.hpp"
@@ -10,7 +11,10 @@
 #include <obs-module.h>
 
 #include <QFileDialog>
+#include <QFile>
 #include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QKeySequence>
 #include <QLabel>
 #include <QListWidget>
@@ -99,7 +103,8 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	countdown_->setToolTip(text("Dock.Countdown.Tip"));
 	// From the left: information, read a file, lists, editor.
 	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
-	auto *import = look::iconButton(look::icon::importCsv, text("Dock.Import.Tip"), QStringLiteral("CSV"));
+	import_ = look::iconButton(look::icon::importCsv, text("Dock.Import.Tip"), QStringLiteral("CSV"));
+	auto *import = import_;
 	auto *lists = look::iconButton(look::icon::lists, text("Dock.Lists.Tip"), QStringLiteral("L"));
 	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
 	header->addWidget(dot_);
@@ -177,6 +182,11 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 			});
 		});
 	connect(controller, &OverlayController::stateChanged, this, &OverlayDock::refresh);
+	// A link read in the background: only a failure is worth a word.
+	connect(controller, &OverlayController::listRead, this, [this](bool ok, const QString &message) {
+		if (!ok)
+			QMessageBox::warning(this, text("Import.Link.Title"), message);
+	});
 	refresh();
 }
 
@@ -247,6 +257,8 @@ void OverlayDock::refresh()
 	static_cast<ElidedLabel *>(ready_)->setFullText(
 		channel.hasReady() ? text("Dock.Ready").arg(titleOf(channel.readyItem())) : text("Dock.NothingReady"));
 
+	// A link being read: the import button says so.
+	import_->setToolTip(controller_->isReading() ? text("Import.Reading") : text("Dock.Import.Tip"));
 	const bool hasItems = !project.rundown.isEmpty();
 	previous_->setEnabled(controller_->selected() > 0);
 	next_->setEnabled(hasItems && controller_->selected() + 1 < project.rundown.size());
@@ -363,12 +375,57 @@ void OverlayDock::importCsv()
 {
 	if (!controller_)
 		return;
+	// The one place where lists come in: a file (CSV or Excel) or a link (Google Sheets, CSV).
+	QMenu menu(this);
+	auto *file = menu.addAction(text("Import.File"));
+	auto *link = menu.addAction(text("Import.Link"));
+	const QAction *chosen = menu.exec(import_->mapToGlobal(QPoint(0, import_->height())));
+	if (chosen == file)
+		importFile();
+	else if (chosen == link)
+		importLink();
+}
+
+void OverlayDock::importFile()
+{
 	const QString path = QFileDialog::getOpenFileName(this, text("Import.Title"), QString(), text("Import.Filter"));
-	if (path.isEmpty())
+	if (path.isEmpty() || !controller_)
 		return;
+	QString sheet;
+	if (sources::isXlsx(path)) {
+		// A workbook with more sheets: which one.
+		QFile file(path);
+		QString error;
+		const QStringList sheets = file.open(QIODevice::ReadOnly) ? sources::xlsxSheets(file.readAll(), &error)
+									  : QStringList();
+		if (sheets.isEmpty()) {
+			QMessageBox::warning(
+				this, text("Import.Title"),
+				text("Import.Failed").arg(path, error.isEmpty() ? file.errorString() : error));
+			return;
+		}
+		sheet = sheets.first();
+		if (sheets.size() > 1) {
+			bool ok = false;
+			sheet = QInputDialog::getItem(this, text("Import.Title"), text("Import.Sheet"), sheets, 0,
+						      false, &ok);
+			if (!ok)
+				return;
+		}
+	}
 	QString error;
-	if (!controller_->importCsv(path, &error))
+	if (!controller_->importFile(path, sheet, &error))
 		QMessageBox::warning(this, text("Import.Title"), text("Import.Failed").arg(path, error));
+}
+
+void OverlayDock::importLink()
+{
+	bool ok = false;
+	const QString link = QInputDialog::getText(this, text("Import.Link.Title"), text("Import.Link.Label"),
+						   QLineEdit::Normal, QString(), &ok)
+				     .trimmed();
+	if (ok && !link.isEmpty() && controller_)
+		controller_->importLink(link);
 }
 
 void OverlayDock::showAbout()

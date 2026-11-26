@@ -2,13 +2,18 @@
 // Copyright (C) 2026 YearNorth
 #include "controller/overlay-controller.hpp"
 #include "model/csv.hpp"
+#include "model/sources.hpp"
+#include "net/http-get.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 #include <QSet>
+#include <QUrl>
 
 namespace quickoverlay {
 
@@ -307,7 +312,60 @@ void OverlayController::addToRundown(const QString &listId, const QStringList &r
 	edited();
 }
 
-bool OverlayController::readList(const QString &path, DataList &list, QString *error) const
+namespace {
+void logRead(const DataList &list, const csv::ReadResult &read)
+{
+	blog(LOG_INFO, "[quick-overlay] list '%s': %d rows, %d columns", list.name.toUtf8().constData(),
+	     int(read.rows.size()), int(read.columns.size()));
+}
+
+// Why a link gave no list, in the operator's words.
+QString linkError(const QString &error)
+{
+	return QString::fromUtf8(obs_module_text("Link.Failed")).arg(error);
+}
+} // namespace
+
+void OverlayController::adopt(const DataList &previous, const csv::ReadResult &read, bool addToRundown)
+{
+	DataList list = csv::toList(read, previous);
+	logRead(list, read);
+	const QString selected = selectedId();
+	bool known = false;
+	for (const auto &l : project_.lists)
+		known = known || l.id == list.id;
+	if (known) {
+		// Rows gone from the source take their rundown items with them.
+		QStringList gone;
+		for (const auto &r : previous.rows)
+			if (!list.row(r.id))
+				gone.append(r.id);
+		project_.removeRows(list.id, gone);
+		for (auto &l : project_.lists)
+			if (l.id == list.id)
+				l = list;
+	} else {
+		project_.lists.append(list);
+	}
+	if (addToRundown) {
+		QSet<QString> present;
+		for (const auto &item : project_.rundown)
+			if (item.listId == list.id)
+				present.insert(item.rowId);
+		QStringList missing;
+		for (const auto &row : list.rows)
+			if (!present.contains(row.id))
+				missing.append(row.id);
+		const auto items = project_.itemsForRows(list.id, missing);
+		project_.rundown += items;
+		keepSelection(selected.isEmpty() && !items.isEmpty() ? items.first().id : selected);
+	} else {
+		keepSelection(selected);
+	}
+	edited();
+}
+
+bool OverlayController::importFile(const QString &path, const QString &sheet, QString *error)
 {
 	QFile file(path);
 	if (!file.open(QIODevice::ReadOnly)) {
@@ -315,84 +373,128 @@ bool OverlayController::readList(const QString &path, DataList &list, QString *e
 			*error = file.errorString();
 		return false;
 	}
-	const auto read = csv::parse(file.readAll());
+	const QByteArray data = file.readAll();
+	const bool excel = sources::isXlsx(path);
+	const auto read = excel ? sources::readXlsx(data, sheet) : csv::parse(data);
 	if (!read.ok) {
 		if (error)
 			*error = read.error;
 		return false;
 	}
-	list = csv::toList(read, list);
-	list.sourcePath = QFileInfo(path).absoluteFilePath();
-	if (list.name.isEmpty())
-		list.name = QFileInfo(path).completeBaseName();
-	blog(LOG_INFO, "[quick-overlay] list '%s': %d rows, %d columns, separator '%s'", list.name.toUtf8().constData(),
-	     int(list.rows.size()), int(list.columns.size()),
-	     read.separator == QLatin1Char('\t') ? "tab" : QString(read.separator).toUtf8().constData());
-	return true;
-}
-
-bool OverlayController::importCsv(const QString &path, QString *error)
-{
 	const QString source = QFileInfo(path).absoluteFilePath();
 	DataList list;
 	for (const auto &l : project_.lists)
-		if (l.sourcePath == source)
-			list = l; // The same file again: its rows keep their ids.
-	if (!readList(path, list, error))
-		return false;
-	const QString selected = selectedId();
-	bool known = false;
-	for (auto &l : project_.lists)
-		if (l.id == list.id) {
-			l = list;
-			known = true;
-		}
-	if (!known)
-		project_.lists.append(list);
-
-	// Rows not in the rundown yet are added at its end, in the file's order.
-	QSet<QString> present;
-	for (const auto &item : project_.rundown)
-		if (item.listId == list.id)
-			present.insert(item.rowId);
-	QStringList missing;
-	for (const auto &row : list.rows)
-		if (!present.contains(row.id))
-			missing.append(row.id);
-	const auto items = project_.itemsForRows(list.id, missing);
-	project_.rundown += items;
-	keepSelection(selected.isEmpty() && !items.isEmpty() ? items.first().id : selected);
-	edited();
+		if (l.sourcePath == source && l.sheet == (excel ? sheet : QString()))
+			list = l; // The same file and sheet again: its rows keep their ids.
+	if (list.id.isEmpty()) {
+		list.id = newId();
+		list.name = excel && !sheet.isEmpty()
+				    ? QStringLiteral("%1 · %2").arg(QFileInfo(path).completeBaseName(), sheet)
+				    : QFileInfo(path).completeBaseName();
+	}
+	list.sourcePath = source;
+	list.sheet = excel ? sheet : QString();
+	adopt(list, read, true);
 	return true;
+}
+
+void OverlayController::importLink(const QString &link)
+{
+	QString error;
+	if (sources::csvUrl(link, &error).isEmpty()) {
+		Q_EMIT listRead(false, linkError(error));
+		return;
+	}
+	fetch(link.trimmed(), QString());
+}
+
+void OverlayController::fetch(const QString &link, const QString &listId)
+{
+	const QString url = sources::csvUrl(link);
+	++reading_;
+	Q_EMIT stateChanged();
+	QPointer<OverlayController> self(this);
+	// Joined at shutdown, so the plugin's code is never unloaded under a running download.
+	workers_.emplace_back([self, link, url, listId] {
+		QByteArray body;
+		QString error;
+		const bool ok = net::get(url, &body, &error);
+		QMetaObject::invokeMethod(
+			QCoreApplication::instance(),
+			[self, link, listId, ok, body, error] {
+				if (!self)
+					return;
+				--self->reading_;
+				QString why = error;
+				csv::ReadResult read;
+				// Google answers a sheet that is private or does not exist with its sign-in page or
+				// with 401/403/404: the operator needs to know how to share it, not the code.
+				const bool google = QUrl(link).host() == QLatin1String("docs.google.com");
+				if ((ok && sources::looksLikeHtml(body)) ||
+				    (!ok && google && error.startsWith(QLatin1String("HTTP 4"))))
+					why = QString::fromUtf8(obs_module_text("Link.NotShared"));
+				else if (ok)
+					read = csv::parse(body);
+				if (!ok || !read.ok) {
+					if (why.isEmpty())
+						why = read.error;
+					blog(LOG_WARNING, "[quick-overlay] link not read: %s",
+					     why.toUtf8().constData());
+					Q_EMIT self->listRead(false, linkError(why));
+					Q_EMIT self->stateChanged();
+					return;
+				}
+				DataList list;
+				for (const auto &l : self->project_.lists)
+					if (listId.isEmpty() ? l.sourcePath == link : l.id == listId)
+						list = l;
+				const bool fresh = list.id.isEmpty();
+				if (fresh) {
+					list.id = newId();
+					// A Google sheet is named so; any other CSV by its file name.
+					const QUrl url(link);
+					const QString file = QFileInfo(url.path()).completeBaseName();
+					list.name = url.host() == QLatin1String("docs.google.com") || file.isEmpty()
+							    ? QString::fromUtf8(obs_module_text("Link.ListName"))
+							    : file;
+				}
+				list.sourcePath = link;
+				self->adopt(list, read, listId.isEmpty());
+				Q_EMIT self->listRead(true, QString());
+			},
+			Qt::QueuedConnection);
+	});
 }
 
 bool OverlayController::reloadList(const QString &listId, QString *error)
 {
-	for (const auto &l : project_.lists)
-		if (l.id == listId) {
-			if (l.sourcePath.isEmpty()) {
-				if (error)
-					*error = QStringLiteral("no file");
-				return false;
-			}
-			DataList list = l;
-			if (!readList(l.sourcePath, list, error))
-				return false;
-			// Rows gone from the file take their rundown items with them.
-			QStringList gone;
-			for (const auto &r : l.rows)
-				if (!list.row(r.id))
-					gone.append(r.id);
-			const QString selected = selectedId();
-			project_.removeRows(listId, gone);
-			for (auto &x : project_.lists)
-				if (x.id == listId)
-					x = list;
-			keepSelection(selected);
-			edited();
-			return true;
-		}
-	return false;
+	const auto *l = project_.list(listId);
+	if (!l || l->sourcePath.isEmpty()) {
+		if (error)
+			*error = QStringLiteral("no file");
+		return false;
+	}
+	if (sources::isLink(l->sourcePath)) {
+		fetch(l->sourcePath, listId);
+		return true;
+	}
+	const DataList previous = *l;
+	QFile file(previous.sourcePath);
+	if (!file.open(QIODevice::ReadOnly)) {
+		if (error)
+			*error = file.errorString();
+		return false;
+	}
+	const QByteArray data = file.readAll();
+	const auto read = sources::isXlsx(previous.sourcePath) ? sources::readXlsx(data, previous.sheet)
+							       : csv::parse(data);
+	if (!read.ok) {
+		if (error)
+			*error = read.error;
+		return false;
+	}
+	adopt(previous, read, false);
+	return true;
 }
 
 // ---- Rundown -----------------------------------------------------------------------------------
@@ -470,6 +572,11 @@ void OverlayController::shutdown()
 {
 	tick_.stop();
 	channel_.reset();
+	// Downloads end within their timeout; their results are dropped (the controller is going).
+	for (auto &w : workers_)
+		if (w.joinable())
+			w.join();
+	workers_.clear();
 }
 
 } // namespace quickoverlay

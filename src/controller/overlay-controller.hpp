@@ -12,11 +12,15 @@
 #pragma once
 
 #include "model/channel-state.hpp"
+#include "model/csv.hpp"
 #include "model/project.hpp"
 
 #include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
+
+#include <thread>
+#include <vector>
 
 namespace quickoverlay {
 
@@ -43,11 +47,17 @@ public:
 	void continueStep();
 	void clear();
 
-	// Reads a CSV into a list (the same file again refreshes it, keeping its rows' ids) and adds to
-	// the rundown the rows not in it yet, with the first template. False with `error` set.
-	bool importCsv(const QString &path, QString *error);
-	// Reads the list's file again, keeping the ids of the rows that did not change.
+	// Reads a CSV or an Excel sheet into a list (the same file and sheet again refreshes it,
+	// keeping its rows' ids) and adds to the rundown the rows not in it yet, with the first
+	// template. False with `error` set.
+	bool importFile(const QString &path, const QString &sheet, QString *error);
+	// The same from a link (Google Sheets or a CSV on the web): downloaded on a worker thread, the
+	// result comes with `listRead`.
+	void importLink(const QString &link);
+	// Reads the list's file or link again, keeping the ids of the rows that did not change; rows
+	// gone leave the rundown. A link answers with `listRead`; a file at once (true: done).
 	bool reloadList(const QString &listId, QString *error);
+	bool isReading() const { return reading_ > 0; }
 
 	// The editors' changes, live: what is ready is prepared again at once, what is on air changes
 	// at the next TAKE. Saved with the collection a second after the last change.
@@ -86,6 +96,8 @@ Q_SIGNALS:
 	// Templates, themes, lists or rundown changed: the editors and the ready instance follow.
 	void projectEdited();
 	void channelActions(const quickoverlay::Actions &actions);
+	// A link was read (or not): `message` says why not, for the operator.
+	void listRead(bool ok, const QString &message);
 
 private:
 	void apply(const Actions &actions);
@@ -97,7 +109,10 @@ private:
 	void keepSelection(const QString &itemId);
 	QString selectedId() const;
 	Cue cueFor(const RundownItem &item) const;
-	bool readList(const QString &path, DataList &list, QString *error) const;
+	// Puts a list just read into the project: a known one (same id) keeps its ids; with
+	// `addToRundown` its new rows go to the end of the rundown, and rows gone leave it.
+	void adopt(const DataList &previous, const csv::ReadResult &read, bool addToRundown);
+	void fetch(const QString &link, const QString &listId);
 
 	Project project_ = Project::defaults();
 	ChannelState channel_;
@@ -105,6 +120,8 @@ private:
 	QElapsedTimer clock_;
 	QTimer tick_;
 	QTimer saveLater_;
+	int reading_ = 0; // Links being downloaded.
+	std::vector<std::thread> workers_;
 };
 
 } // namespace quickoverlay

@@ -133,6 +133,12 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 bool obs_module_load(void)
 {
 	quickoverlay::channelsource::registerSource();
+	// The preset themes carry names in OBS's language.
+	QHash<QString, QString> names;
+	for (const auto &key : quickoverlay::presetThemeKeys())
+		names.insert(key, QString::fromUtf8(
+					  obs_module_text((QByteArray("Theme.Preset.") + key.toLatin1()).constData())));
+	quickoverlay::setPresetThemeNames(names);
 	controller = new OverlayController;
 	renderer = new quickoverlay::OverlayRenderer(controller, controller);
 	QObject::connect(controller, &OverlayController::channelActions, renderer,

@@ -17,7 +17,9 @@ Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progett
   - Comandi da sinistra a destra: Precedente, Prossimo, poi TAKE (rosso, Ctrl/⌘+Invio), Continue e Clear all'estremità, lontano dal TAKE.
   - **Scaletta**: si riordina trascinando o dal menu (Sposta su/giù). Doppio clic: modifica dell'elemento. Clic destro: modifica, duplica, sposta, nuovo elemento, liste, togli dalla scaletta.
   - **Elemento della scaletta**: etichetta, template, lista e riga (oppure solo valori propri), valori propri campo per campo sopra quelli della lista, uscita automatica come il template, a mano o dopo un tempo proprio.
-- **Liste** (finestra non modale): tabella modificabile, righe e colonne aggiunte, eliminate e rinominate (doppio clic sul titolo), nuova lista, lettura di un CSV, rilettura del file (le righe uguali restano collegate, quelle sparite escono dalla scaletta), righe selezionate aggiunte alla scaletta. Eliminare righe o una lista toglie anche i loro elementi dalla scaletta. Una correzione vale subito per ciò che è pronto; ciò che è in onda cambia al prossimo TAKE.
+- **Leggere una lista** (pulsante «apri file» del pannello, l'unico punto d'ingresso): un file **CSV** o **Excel** (.xlsx; con più fogli chiede quale), oppure un **link di Google Sheets** (condiviso con «Chiunque abbia il link» o pubblicato sul web) o di un qualsiasi CSV in rete. Excel si legge con il lettore zip di QtCore, senza librerie aggiuntive; i link si scaricano in background con la libreria di sistema (libcurl su macOS, WinHTTP su Windows), perché OBS distribuisce Qt Network senza i plugin TLS. Le righe nuove vanno in fondo alla scaletta; ↻ nella finestra Liste rilegge il file o il link. Nessun aggiornamento automatico durante lo spettacolo: si rilegge solo quando l'operatore lo chiede.
+- **Temi predefiniti**: Scuro, Chiaro, Congresso, Aziendale, Elegante, Alto contrasto, con font presenti su macOS e Windows e contrasto testo/fascia di almeno 7:1 (verificato nei test). Una collezione nuova li ha tutti; nell'editor «+» del tema aggiunge una copia del tema attivo o uno dei predefiniti.
+- **Liste** (finestra non modale): tabella modificabile, righe e colonne aggiunte, eliminate e rinominate (doppio clic sul titolo), nuova lista, rilettura del file o del link (le righe uguali restano collegate, quelle sparite escono dalla scaletta), righe selezionate aggiunte alla scaletta. Eliminare righe o una lista toglie anche i loro elementi dalla scaletta. Una correzione vale subito per ciò che è pronto; ciò che è in onda cambia al prossimo TAKE.
 - **Hotkey di OBS** per TAKE, Continue, Clear, Prossimo e Precedente (Impostazioni → Tasti di scelta rapida), salvate con la collezione.
 
 - **Motore OBS** (`src/obs/`):
@@ -91,12 +93,13 @@ scripts/check-windows-dll.sh build-release-win-arm64/quick-overlay.dll arm64
 ## Struttura
 
 - `src/plugin-main.cpp`: caricamento del modulo, dock, hotkey, salvataggio nella collezione, eventi di OBS
-- `src/model/`: temi, template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; regole del canale (preparazione, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
+- `src/model/`: temi (anche i predefiniti), template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; lettura di Excel e dei link (`sources.cpp`); regole del canale (preparazione, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
 - `src/controller/`: il controller sul thread Qt, che esegue i comandi da pannello e hotkey
 - `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`) e il motore del canale (scene A/B, transizione)
+- `src/net/`: scaricamento HTTPS con la libreria di sistema
 - `src/surface/`: superficie `obs_display` (da MultiMonitor)
 - `src/ui/`: stile e icone (da EasyMatrix), il pannello, l'editor e la sua anteprima, le liste, l'elemento della scaletta
-- `tests/`: test del modello, del CSV e del canale (`ctest --test-dir build-release-mac`)
+- `tests/`: test del modello (con i temi predefiniti), del CSV, del canale, di Excel e dei link (`ctest --test-dir build-release-mac`)
 - `data/locale/`: traduzioni (en-US, it-IT)
 - `cmake/`: toolchain clang-cl per Windows, Info.plist e risorsa di versione
 - `scripts/`: bootstrap delle dipendenze e verifica delle DLL

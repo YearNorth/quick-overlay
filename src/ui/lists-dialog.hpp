@@ -33,7 +33,6 @@ private:
 	// Applies `change` to a copy of the current list and hands it to the controller.
 	template<typename Change> void editList(Change change);
 	QStringList selectedRowIds() const;
-	void importCsv();
 
 	QPointer<OverlayController> controller_;
 	QString listId_;

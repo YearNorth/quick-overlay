@@ -41,6 +41,6 @@ for name in obs obs-frontend-api Qt6Core Qt6Gui Qt6Widgets; do
   missing=$(echo "$used" | grep -vxF "$available" | grep -c . || true)
   check "$missing" "$(echo "$used" | grep -c .) functions from $name.dll, all present in OBS 33.0.1 $arch"
 done
-other=$(echo "$imports" | awk '{print $1}' | sort -u | grep -viE '^(obs|obs-frontend-api|Qt6Core|Qt6Gui|Qt6Widgets|KERNEL32|USER32|pdh|MSVCP140|VCRUNTIME140|VCRUNTIME140_1|api-ms-win-crt-[a-z0-9-]+)\.dll$' || true)
+other=$(echo "$imports" | awk '{print $1}' | sort -u | grep -viE '^(obs|obs-frontend-api|Qt6Core|Qt6Gui|Qt6Widgets|KERNEL32|USER32|WINHTTP|pdh|MSVCP140|VCRUNTIME140|VCRUNTIME140_1|api-ms-win-crt-[a-z0-9-]+)\.dll$' || true)
 [ -z "$other" ] && r=0 || r=1; check $r "no DLLs besides OBS, Qt, the system and the MSVC runtime${other:+: $other}"
 exit $failed

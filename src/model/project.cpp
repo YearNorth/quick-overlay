@@ -84,17 +84,94 @@ QStringList OverlayTemplate::fields() const
 
 // ---- Theme -------------------------------------------------------------------------------------
 
-Theme defaultTheme(const QString &name)
+namespace {
+struct Preset {
+	const char *key;
+	const char *primary;
+	const char *secondary;
+	const char *text;
+	const char *background;
+	FontSpec titles;
+	FontSpec body;
+};
+
+// Background with a little transparency where it helps the picture behind; full where legibility
+// comes first (high contrast, for LED walls and projectors in light rooms).
+const Preset presets[] = {
+	{"dark", "#3D7BFF", "#1C2230", "#FFFFFF", "#E6121620", {"Arial", 46, true, false}, {"Arial", 30, false, false}},
+	{"light", "#E4002B", "#EEF1F4", "#12161C", "#F2FFFFFF", {"Arial", 46, true, false}, {"Arial", 30, false, false}},
+	{"congress",
+	 "#00B3A6",
+	 "#0F3A63",
+	 "#FFFFFF",
+	 "#E60A2540",
+	 {"Trebuchet MS", 46, true, false},
+	 {"Trebuchet MS", 30, false, false}},
+	{"corporate",
+	 "#FFB400",
+	 "#123E8C",
+	 "#FFFFFF",
+	 "#EB0B2C6B",
+	 {"Verdana", 42, true, false},
+	 {"Verdana", 28, false, false}},
+	{"elegant",
+	 "#C9A227",
+	 "#262626",
+	 "#F4EFE3",
+	 "#E6161616",
+	 {"Georgia", 46, true, false},
+	 {"Georgia", 30, false, true}},
+	{"contrast",
+	 "#FFD400",
+	 "#000000",
+	 "#FFFFFF",
+	 "#FF000000",
+	 {"Arial Black", 46, false, false},
+	 {"Arial", 32, true, false}},
+};
+
+QHash<QString, QString> &presetNames()
 {
+	static QHash<QString, QString> names;
+	return names;
+}
+} // namespace
+
+QStringList presetThemeKeys()
+{
+	QStringList keys;
+	for (const auto &p : presets)
+		keys.append(QString::fromLatin1(p.key));
+	return keys;
+}
+
+void setPresetThemeNames(const QHash<QString, QString> &names)
+{
+	presetNames() = names;
+}
+
+Theme presetTheme(const QString &key)
+{
+	const Preset *preset = &presets[0];
+	for (const auto &p : presets)
+		if (key == QLatin1String(p.key))
+			preset = &p;
 	Theme theme;
 	theme.id = newId();
+	theme.name = presetNames().value(QString::fromLatin1(preset->key), QString::fromLatin1(preset->key));
+	theme.colors.insert(themeKey::primary, QString::fromLatin1(preset->primary));
+	theme.colors.insert(themeKey::secondary, QString::fromLatin1(preset->secondary));
+	theme.colors.insert(themeKey::text, QString::fromLatin1(preset->text));
+	theme.colors.insert(themeKey::background, QString::fromLatin1(preset->background));
+	theme.fonts.insert(themeKey::titles, preset->titles);
+	theme.fonts.insert(themeKey::body, preset->body);
+	return theme;
+}
+
+Theme defaultTheme(const QString &name)
+{
+	Theme theme = presetTheme(QStringLiteral("dark"));
 	theme.name = name;
-	theme.colors.insert(themeKey::primary, QStringLiteral("#4C7FE0"));
-	theme.colors.insert(themeKey::secondary, QStringLiteral("#23242B"));
-	theme.colors.insert(themeKey::text, QStringLiteral("#FFFFFF"));
-	theme.colors.insert(themeKey::background, QStringLiteral("#E623242B"));
-	theme.fonts.insert(themeKey::titles, {QStringLiteral("Arial"), 44, true, false});
-	theme.fonts.insert(themeKey::body, {QStringLiteral("Arial"), 30, false, false});
 	return theme;
 }
 
@@ -446,6 +523,8 @@ QByteArray Project::toJson() const
 		QJsonObject o{{"id", l.id}, {"name", l.name}, {"columns", stringArray(l.columns)}, {"rows", rows}};
 		if (!l.sourcePath.isEmpty())
 			o.insert("source", l.sourcePath);
+		if (!l.sheet.isEmpty())
+			o.insert("sheet", l.sheet);
 		listsJson.append(o);
 	}
 	root.insert("lists", listsJson);
@@ -529,6 +608,7 @@ Project Project::fromJson(const QByteArray &json)
 		l.name = o.value("name").toString();
 		l.columns = stringsOf(o.value("columns").toArray());
 		l.sourcePath = o.value("source").toString();
+		l.sheet = o.value("sheet").toString();
 		l.rows = readList<DataRow>(o.value("rows"), [](const QJsonObject &ro, DataRow &r) {
 			r.values = stringsOf(ro.value("values").toArray());
 			return true;
@@ -566,7 +646,8 @@ Project Project::fromJson(const QByteArray &json)
 Project Project::defaults()
 {
 	Project p;
-	p.themes.append(defaultTheme(QStringLiteral("Default")));
+	for (const auto &key : presetThemeKeys())
+		p.themes.append(presetTheme(key));
 	p.activeThemeId = p.themes.first().id;
 	p.channels.append({newId(), QStringLiteral("1"), 800});
 

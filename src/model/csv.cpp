@@ -96,13 +96,42 @@ ReadResult parse(const QByteArray &data)
 	}
 	if (fieldStarted || !field.isEmpty() || !record.isEmpty())
 		endRecord();
-	if (records.isEmpty()) {
+	const QChar separator = result.separator;
+	result = fromRecords(records);
+	result.separator = separator;
+	return result;
+}
+
+ReadResult fromRecords(const QVector<QStringList> &records)
+{
+	ReadResult result;
+	// Rows left empty at the end, as spreadsheets save them, are not rows.
+	QVector<QStringList> kept = records;
+	auto blank = [](const QStringList &r) {
+		for (const auto &v : r)
+			if (!v.trimmed().isEmpty())
+				return false;
+		return true;
+	};
+	while (!kept.isEmpty() && blank(kept.last()))
+		kept.removeLast();
+	if (kept.isEmpty()) {
 		result.error = QStringLiteral("no header");
 		return result;
 	}
 
-	for (const auto &name : records.first())
+	for (const auto &name : kept.first())
 		result.columns.append(name.trimmed());
+	// Columns without a name at the end of the header, and without values, are not columns.
+	while (!result.columns.isEmpty() && result.columns.last().isEmpty()) {
+		const int c = int(result.columns.size()) - 1;
+		bool used = false;
+		for (int r = 1; r < kept.size() && !used; ++r)
+			used = c < kept[r].size() && !kept[r][c].trimmed().isEmpty();
+		if (used)
+			break;
+		result.columns.removeLast();
+	}
 	// Unnamed or repeated columns get a name of their own, so every field can be addressed.
 	for (int i = 0; i < result.columns.size(); ++i) {
 		QString name = result.columns[i].isEmpty() ? QStringLiteral("col%1").arg(i + 1) : result.columns[i];
@@ -111,8 +140,8 @@ ReadResult parse(const QByteArray &data)
 			name = QStringLiteral("%1 %2").arg(base).arg(n);
 		result.columns[i] = name;
 	}
-	for (int r = 1; r < records.size(); ++r) {
-		QStringList row = records[r];
+	for (int r = 1; r < kept.size(); ++r) {
+		QStringList row = kept[r];
 		while (row.size() < result.columns.size())
 			row.append(QString());
 		row = row.mid(0, result.columns.size()); // Extra fields have no column to go to.

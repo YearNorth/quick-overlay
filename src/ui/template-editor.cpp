@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QEvent>
 #include <QMenu>
 #include <QPainter>
 #include <QPushButton>
@@ -353,12 +354,17 @@ QListWidget::item { padding: 1px 4px; }
 	th->addStretch(1);
 
 	// Long pages scroll, so the editor fits a laptop screen.
-	auto scrolling = [](QWidget *page) {
+	// Only vertically: the page always takes the width of the visible area, never more, so the
+	// column cannot slide sideways (with a trackpad either).
+	auto scrolling = [this](QWidget *page) {
 		auto *area = new QScrollArea;
 		area->setWidget(page);
 		area->setWidgetResizable(true);
 		area->setFrameShape(QFrame::NoFrame);
 		area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		page->setMinimumWidth(0);
+		area->viewport()->installEventFilter(this);
+		pages_.insert(area->viewport(), page);
 		return area;
 	};
 	tabs_ = new QTabWidget;
@@ -367,8 +373,9 @@ QListWidget::item { padding: 1px 4px; }
 	tabs_->setMinimumWidth(360);
 	tabs_->setMaximumWidth(400);
 	// Combo boxes ask for the width of their longest item (the font list's is huge): a short
-	// minimum, so the column never grows past the tab and gets cut.
-	for (auto *combo : findChildren<QComboBox *>()) {
+	// minimum, so the column never grows past the tab. (The tabs are not the dialog's children
+	// yet: they are searched themselves.)
+	for (auto *combo : tabs_->findChildren<QComboBox *>()) {
 		combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 		combo->setMinimumContentsLength(6);
 	}
@@ -557,14 +564,30 @@ QListWidget::item { padding: 1px 4px; }
 		if (!updating_ && controller_)
 			controller_->setActiveTheme(themes_->currentData().toString());
 	});
-	connect(newTheme, &QPushButton::clicked, this, [this] {
-		if (const auto *t = currentTheme()) {
-			Theme copy = *t;
-			copy.id = newId();
-			copy.name = text("Editor.Copy").arg(t->name);
-			controller_->editTheme(copy);
-			controller_->setActiveTheme(copy.id);
+	// New theme: a copy of the active one, or one of the presets.
+	connect(newTheme, &QPushButton::clicked, this, [this, newTheme] {
+		if (!controller_)
+			return;
+		QMenu menu(this);
+		auto *copyAction = menu.addAction(text("Editor.Theme.Copy"));
+		menu.addSection(text("Editor.Theme.Presets"));
+		QHash<QAction *, QString> presets;
+		for (const auto &key : presetThemeKeys())
+			presets.insert(menu.addAction(text((QByteArray("Theme.Preset.") + key.toLatin1()).constData())),
+				       key);
+		const QAction *chosen = menu.exec(newTheme->mapToGlobal(QPoint(0, newTheme->height())));
+		Theme theme;
+		if (chosen == copyAction && currentTheme()) {
+			theme = *currentTheme();
+			theme.id = newId();
+			theme.name = text("Editor.Copy").arg(currentTheme()->name);
+		} else if (presets.contains(const_cast<QAction *>(chosen))) {
+			theme = presetTheme(presets.value(const_cast<QAction *>(chosen)));
+		} else {
+			return;
 		}
+		controller_->editTheme(theme);
+		controller_->setActiveTheme(theme.id);
 	});
 	connect(removeTheme, &QPushButton::clicked, this, [this] {
 		if (controller_)
@@ -631,6 +654,14 @@ QListWidget::item { padding: 1px 4px; }
 	if (!project.findTemplate(templateId_) && !project.templates.isEmpty())
 		templateId_ = project.templates.first().id;
 	refresh();
+}
+
+bool TemplateEditor::eventFilter(QObject *watched, QEvent *event)
+{
+	if (event->type() == QEvent::Resize)
+		if (QWidget *page = pages_.value(watched))
+			page->setFixedWidth(static_cast<QWidget *>(watched)->width());
+	return QDialog::eventFilter(watched, event);
 }
 
 TemplateEditor::~TemplateEditor()

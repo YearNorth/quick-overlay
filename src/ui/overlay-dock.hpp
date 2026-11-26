@@ -31,6 +31,8 @@ private:
 	void refresh();
 	void rebuildRundown();
 	void importCsv();
+	void importFile();
+	void importLink();
 	void showAbout();
 	void showEditor();
 	void showLists();
@@ -42,6 +44,7 @@ private:
 	QPointer<TemplateEditor> editor_;
 	QPointer<QDialog> lists_;
 	QWidget *dot_ = nullptr;
+	QPushButton *import_ = nullptr;
 	QLabel *onAir_ = nullptr;
 	QLabel *countdown_ = nullptr;
 	QLabel *ready_ = nullptr;
