@@ -418,6 +418,10 @@ QByteArray Project::toJson() const
 				o.insert("font", fontJson(l.font));
 			if (!l.imagePath.isEmpty())
 				o.insert("image", l.imagePath);
+			if (l.radius > 0)
+				o.insert("radius", l.radius);
+			if (l.opacity != 100)
+				o.insert("opacity", l.opacity);
 			if (l.fromStep != 0)
 				o.insert("fromStep", l.fromStep);
 			if (l.untilStep >= 0)
@@ -510,6 +514,8 @@ Project Project::fromJson(const QByteArray &json)
 			l.fontRef = lo.value("fontRef").toString();
 			l.font = fontFrom(lo.value("font").toObject());
 			l.imagePath = lo.value("image").toString();
+			l.radius = qBound(0, lo.value("radius").toInt(0), 4096);
+			l.opacity = qBound(0, lo.value("opacity").toInt(100), 100);
 			l.fromStep = qBound(0, lo.value("fromStep").toInt(0), t.steps - 1);
 			l.untilStep = lo.contains("untilStep")
 					      ? qBound(l.fromStep, lo.value("untilStep").toInt(), t.steps - 1)

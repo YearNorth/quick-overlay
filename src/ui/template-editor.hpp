@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 
+class QAbstractButton;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -99,8 +100,10 @@ private:
 	QComboBox *fontRef_ = nullptr;
 	QFontComboBox *fontFamily_ = nullptr;
 	QSpinBox *fontSize_ = nullptr;
-	QCheckBox *bold_ = nullptr;
-	QCheckBox *italic_ = nullptr;
+	QAbstractButton *bold_ = nullptr;
+	QAbstractButton *italic_ = nullptr;
+	QSpinBox *radius_ = nullptr;
+	QSpinBox *opacity_ = nullptr;
 	QWidget *imageRow_ = nullptr;
 	QLineEdit *imagePath_ = nullptr;
 	QCheckBox *useThemeLogo_ = nullptr;
@@ -113,7 +116,7 @@ private:
 	QVector<QPushButton *> themeColors_;
 	QVector<QFontComboBox *> themeFonts_;
 	QVector<QSpinBox *> themeFontSizes_;
-	QVector<QCheckBox *> themeFontBold_;
+	QVector<QAbstractButton *> themeFontBold_;
 	QLineEdit *themeLogo_ = nullptr;
 };
 

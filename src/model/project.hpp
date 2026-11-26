@@ -74,6 +74,10 @@ struct Layer {
 	QString fontRef;   // "theme:key" or empty for `font`.
 	FontSpec font;     // The layer's own font, when fontRef is empty.
 	QString imagePath; // Image: a local file; "theme:logo" for the theme's logo.
+	// Rounded corners, in template pixels (colour and image layers); 0 = square.
+	int radius = 0;
+	// 0 to 100 %: the whole layer, on top of the alpha of its colour.
+	int opacity = 100;
 	// Steps (Continue): the layer is shown from `fromStep` to `untilStep` included; -1 = to the end.
 	int fromStep = 0;
 	int untilStep = -1;

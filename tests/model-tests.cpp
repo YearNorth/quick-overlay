@@ -147,6 +147,14 @@ int main()
 		check(r.templates.first().layers[3].fromStep == 1 && r.templates.first().layers[3].untilStep == -1,
 		      "json: layer steps");
 		check(r.lists.first().rows[1].values == QStringList({"Marco Bianchi"}), "json: list rows");
+		Project rounded = p;
+		rounded.templates.first().layers[0].radius = 24;
+		rounded.templates.first().layers[0].opacity = 60;
+		const Project back = Project::fromJson(rounded.toJson());
+		check(back.templates.first().layers[0].radius == 24 && back.templates.first().layers[0].opacity == 60 &&
+			      back.templates.first().layers[1].radius == 0 &&
+			      back.templates.first().layers[1].opacity == 100,
+		      "json: corners and opacity, defaults left out");
 		check(r.activeThemeId == p.activeThemeId, "json: active theme");
 		check(r.channels.first().transitionMs == 800, "json: channel transition length");
 	}
@@ -167,6 +175,11 @@ int main()
 					  {"rect", QJsonArray{0, 0, 1, 1}}});
 		layers.append(QJsonObject{{"kind", "text"}, {"rect", QJsonArray{0, 0, 1, 1}}});
 		layers.append(QJsonObject{{"id", "badrect"}, {"kind", "text"}, {"rect", QJsonArray{0, 0}}});
+		layers.append(QJsonObject{{"id", "odd"},
+					  {"kind", "color"},
+					  {"rect", QJsonArray{0, 0, 1, 1}},
+					  {"radius", -5},
+					  {"opacity", 250}});
 		layers.append(QJsonObject{{"id", "steps"},
 					  {"kind", "text"},
 					  {"rect", QJsonArray{0, 0, 1, 1}},
@@ -181,7 +194,8 @@ int main()
 		root.insert("version", 99);
 		const Project r = Project::fromJson(QJsonDocument(root).toJson());
 		const auto &rl = r.templates.first().layers;
-		check(rl.size() == 5, "fromJson: unknown kinds, repeated or missing ids and bad rects are skipped");
+		check(rl.size() == 6, "fromJson: unknown kinds, repeated or missing ids and bad rects are skipped");
+		check(rl[4].radius == 0 && rl[4].opacity == 100, "fromJson: corners and opacity clamped");
 		check(rl.last().fromStep == 1 && rl.last().untilStep == 1, "fromJson: steps clamped to the template");
 		check(r.channels.size() == 1, "fromJson: a project always has a channel");
 		check(r.activeTheme() && r.activeThemeId == r.themes.first().id,

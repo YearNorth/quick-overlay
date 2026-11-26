@@ -127,16 +127,64 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	  scene_(std::make_unique<PreviewScene>())
 {
 	setWindowTitle(text("Editor.Title"));
-	setStyleSheet(look::styleSheet());
+	// The panel's look, tighter: small fields, grey labels on the left, one line per property.
+	setStyleSheet(look::styleSheet() + QStringLiteral(R"(
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QFontComboBox { padding: 1px 5px; min-height: 18px; }
+QPushButton { padding: 2px 8px; }
+QPushButton[toggle="true"] { padding: 0; min-width: 24px; max-width: 24px; font-weight: 600; }
+QPushButton[toggle="true"]:checked { background: #4c7fe0; border-color: #4c7fe0; color: white; }
+#formLabel { color: #a0a3b4; }
+#sectionTitle { margin-top: 4px; }
+QListWidget::item { padding: 1px 4px; }
+)"));
 	setModal(false);
 	setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-	resize(1100, 640);
+	resize(960, 580);
+
+	auto label = [](const QString &t) {
+		auto *l = new QLabel(t);
+		l->setObjectName("formLabel");
+		return l;
+	};
+	auto section = [](const QString &t) {
+		auto *l = new QLabel(t);
+		l->setObjectName("sectionTitle");
+		return l;
+	};
+	auto form = [] {
+		auto *f = new QFormLayout;
+		f->setContentsMargins(0, 0, 0, 0);
+		f->setHorizontalSpacing(8);
+		f->setVerticalSpacing(4);
+		f->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+		f->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+		f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+		f->setRowWrapPolicy(QFormLayout::DontWrapRows);
+		return f;
+	};
+	// A number without arrows (the wheel and the keyboard still change it), a prefix saying what it is.
+	auto number = [](int min, int max, const QString &prefix, const QString &suffix, const QString &tip) {
+		auto *s = spin(min, max);
+		s->setButtonSymbols(QAbstractSpinBox::NoButtons);
+		s->setPrefix(prefix);
+		s->setSuffix(suffix);
+		s->setToolTip(tip);
+		s->setMinimumWidth(48);
+		return s;
+	};
+	auto toggle = [](const QString &t, const QString &tip) {
+		auto *b = new QPushButton(t);
+		b->setCheckable(true);
+		b->setProperty("toggle", true);
+		b->setToolTip(tip);
+		return b;
+	};
 
 	// ---- Template tab
 	auto *templatePage = new QWidget;
 	auto *tp = new QVBoxLayout(templatePage);
-	tp->setContentsMargins(8, 8, 8, 8);
-	tp->setSpacing(6);
+	tp->setContentsMargins(6, 6, 6, 6);
+	tp->setSpacing(4);
 	templates_ = new QComboBox;
 	auto *newTemplate = look::iconButton(look::icon::plus, text("Editor.Template.New.Tip"), QStringLiteral("+"));
 	auto *removeTemplate =
@@ -144,8 +192,6 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	auto *templateRow = row({templates_, newTemplate, removeTemplate});
 	templateRow->setStretch(0, 1);
 	tp->addLayout(templateRow);
-	auto *templateForm = new QFormLayout;
-	templateForm->setContentsMargins(0, 0, 0, 0);
 	templateName_ = new QLineEdit;
 	steps_ = spin(1, 10);
 	steps_->setToolTip(text("Editor.Steps.Tip"));
@@ -157,35 +203,35 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	autoOut_->setSpecialValueText(text("Editor.AutoOut.Manual"));
 	autoOut_->setKeyboardTracking(false);
 	autoOut_->setToolTip(text("Editor.AutoOut.Tip"));
-	templateForm->addRow(text("Editor.Name"), templateName_);
-	templateForm->addRow(text("Editor.Steps"), steps_);
-	templateForm->addRow(text("Editor.AutoOut"), autoOut_);
+	auto *templateForm = form();
+	templateForm->addRow(label(text("Editor.Name")), templateName_);
+	auto *timing = row({steps_, label(text("Editor.AutoOut")), autoOut_});
+	timing->setStretch(2, 1);
+	templateForm->addRow(label(text("Editor.Steps")), timing);
 	tp->addLayout(templateForm);
 
-	auto *layersTitle = new QLabel(text("Editor.Layers"));
-	layersTitle->setObjectName("sectionTitle");
 	auto *addLayer = look::iconButton(look::icon::plus, text("Editor.Layer.Add.Tip"), QStringLiteral("+"));
 	layerUp_ = look::iconButton(look::icon::up, text("Editor.Layer.Up.Tip"), QStringLiteral("^"));
 	layerDown_ = look::iconButton(look::icon::down, text("Editor.Layer.Down.Tip"), QStringLiteral("v"));
 	layerRemove_ = look::iconButton(look::icon::trash, text("Editor.Layer.Remove.Tip"), QStringLiteral("-"));
-	auto *layersRow = row({layersTitle, addLayer, layerUp_, layerDown_, layerRemove_});
+	auto *layersRow = row({section(text("Editor.Layers")), addLayer, layerUp_, layerDown_, layerRemove_});
 	layersRow->insertStretch(1, 1);
 	tp->addLayout(layersRow);
 	layers_ = new QListWidget;
 	layers_->setToolTip(text("Editor.Layers.Tip"));
-	layers_->setMinimumHeight(110);
-	layers_->setMaximumHeight(160);
+	layers_->setMinimumHeight(84);
+	layers_->setMaximumHeight(120);
 	tp->addWidget(layers_);
 
-	// The selected layer.
+	// The selected layer, a property per line.
 	layerBox_ = new QWidget;
-	auto *lf = new QFormLayout(layerBox_);
-	lf->setContentsMargins(0, 4, 0, 0);
+	auto *lf = form();
+	layerBox_->setLayout(lf);
 	layerName_ = new QLineEdit;
-	x_ = spin(-8000, 16000);
-	y_ = spin(-8000, 16000);
-	w_ = spin(1, 16000);
-	h_ = spin(1, 16000);
+	x_ = number(-8000, 16000, QStringLiteral("X "), QString(), text("Editor.Position"));
+	y_ = number(-8000, 16000, QStringLiteral("Y "), QString(), text("Editor.Position"));
+	w_ = number(1, 16000, QStringLiteral("↔ "), QString(), text("Editor.Size"));
+	h_ = number(1, 16000, QStringLiteral("↕ "), QString(), text("Editor.Size"));
 	text_ = new QLineEdit;
 	text_->setToolTip(text("Editor.Text.Tip"));
 	text_->setPlaceholderText(QStringLiteral("{name}"));
@@ -197,15 +243,17 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	colorSwatch_ = new QPushButton;
 	colorSwatch_->setIconSize(QSize(18, 10));
 	colorSwatch_->setToolTip(text("Editor.Color.Pick.Tip"));
+	radius_ = number(0, 4096, QString(), QStringLiteral(" px"), text("Editor.Radius.Tip"));
+	opacity_ = number(0, 100, QString(), QStringLiteral(" %"), text("Editor.Opacity.Tip"));
 	fontRef_ = new QComboBox;
 	for (const char *key : fontKeys)
 		fontRef_->addItem(text((QByteArray("Theme.Font.") + key).constData()),
 				  QString::fromLatin1(themeRefPrefix) + QString::fromLatin1(key));
 	fontRef_->addItem(text("Editor.Own"), QString());
 	fontFamily_ = new QFontComboBox;
-	fontSize_ = spin(4, 400);
-	bold_ = new QCheckBox(text("Editor.Bold"));
-	italic_ = new QCheckBox(text("Editor.Italic"));
+	fontSize_ = number(4, 400, QString(), QStringLiteral(" pt"), text("Editor.Font"));
+	bold_ = toggle(text("Editor.Bold.Short"), text("Editor.Bold"));
+	italic_ = toggle(text("Editor.Italic.Short"), text("Editor.Italic"));
 	imagePath_ = new QLineEdit;
 	auto *browse = new QPushButton(text("Editor.Image.Browse"));
 	useThemeLogo_ = new QCheckBox(text("Editor.Image.ThemeLogo"));
@@ -213,47 +261,56 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	untilStep_ = spin(0, 10);
 	untilStep_->setSpecialValueText(text("Editor.UntilStep.End"));
 
-	lf->addRow(text("Editor.Name"), layerName_);
-	lf->addRow(text("Editor.Position"), wrap(row({x_, y_})));
-	lf->addRow(text("Editor.Size"), wrap(row({w_, h_})));
+	lf->addRow(label(text("Editor.Name")), layerName_);
+	lf->addRow(label(text("Editor.Box")), row({x_, y_, w_, h_}));
 	textRow_ = text_;
-	lf->addRow(text("Editor.Text"), text_);
-	colorRow_ = wrap(row({colorRef_, colorSwatch_}));
-	lf->addRow(text("Editor.Color"), colorRow_);
+	lf->addRow(label(text("Editor.Text")), text_);
+	auto *colorLine = row({colorRef_, colorSwatch_});
+	colorLine->setStretch(0, 1);
+	colorRow_ = wrap(colorLine);
+	lf->addRow(label(text("Editor.Color")), colorRow_);
+	auto *lookRow = row({label(text("Editor.Radius")), radius_, label(text("Editor.Opacity")), opacity_});
+	lookRow->setStretch(1, 1);
+	lookRow->setStretch(3, 1);
+	lf->addRow(label(text("Editor.Look")), lookRow);
 	auto *fontLayout = new QVBoxLayout;
 	fontLayout->setContentsMargins(0, 0, 0, 0);
 	fontLayout->setSpacing(4);
-	fontLayout->addLayout(row({fontRef_, fontSize_}));
+	auto *fontLine = row({fontRef_, fontSize_, bold_, italic_});
+	fontLine->setStretch(0, 1);
+	fontLayout->addLayout(fontLine);
 	fontLayout->addWidget(fontFamily_);
-	fontLayout->addLayout(row({bold_, italic_}));
 	fontRows_ = wrap(fontLayout);
-	lf->addRow(text("Editor.Font"), fontRows_);
+	lf->addRow(label(text("Editor.Font")), fontRows_);
 	auto *imageLayout = new QVBoxLayout;
 	imageLayout->setContentsMargins(0, 0, 0, 0);
 	imageLayout->setSpacing(4);
-	imageLayout->addLayout(row({imagePath_, browse}));
+	auto *imageLine = row({imagePath_, browse});
+	imageLine->setStretch(0, 1);
+	imageLayout->addLayout(imageLine);
 	imageLayout->addWidget(useThemeLogo_);
 	imageRow_ = wrap(imageLayout);
-	lf->addRow(text("Editor.Image"), imageRow_);
-	auto *stepsRow = row({fromStep_, new QLabel(text("Editor.UntilStep")), untilStep_});
-	lf->addRow(text("Editor.FromStep"), wrap(stepsRow));
+	lf->addRow(label(text("Editor.Image")), imageRow_);
+	auto *stepsRow = row({fromStep_, label(text("Editor.UntilStep")), untilStep_});
+	stepsRow->setStretch(0, 1);
+	stepsRow->setStretch(2, 1);
+	lf->addRow(label(text("Editor.FromStep")), stepsRow);
+	tp->addWidget(section(text("Editor.Layer")));
 	tp->addWidget(layerBox_);
 
-	transitionMs_ = spin(0, 10000);
+	transitionMs_ = number(0, 10000, QString(), QStringLiteral(" ms"), text("Editor.Transition.Tip"));
 	transitionMs_->setSingleStep(100);
-	transitionMs_->setSuffix(QStringLiteral(" ms"));
-	transitionMs_->setToolTip(text("Editor.Transition.Tip"));
-	auto *channelForm = new QFormLayout;
-	channelForm->setContentsMargins(0, 4, 0, 0);
-	channelForm->addRow(text("Editor.Transition"), transitionMs_);
+	auto *channelForm = form();
+	channelForm->addRow(label(text("Editor.Transition")), transitionMs_);
+	tp->addWidget(section(text("Editor.Channel")));
 	tp->addLayout(channelForm);
 	tp->addStretch(1);
 
 	// ---- Theme tab
 	auto *themePage = new QWidget;
 	auto *th = new QVBoxLayout(themePage);
-	th->setContentsMargins(8, 8, 8, 8);
-	th->setSpacing(6);
+	th->setContentsMargins(6, 6, 6, 6);
+	th->setSpacing(4);
 	themes_ = new QComboBox;
 	themes_->setToolTip(text("Editor.Theme.Active.Tip"));
 	auto *newTheme = look::iconButton(look::icon::plus, text("Editor.Theme.New.Tip"), QStringLiteral("+"));
@@ -261,34 +318,33 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	auto *themeRow = row({themes_, newTheme, removeTheme});
 	themeRow->setStretch(0, 1);
 	th->addLayout(themeRow);
-	auto *tf = new QFormLayout;
-	tf->setContentsMargins(0, 0, 0, 0);
+	auto *tf = form();
 	themeName_ = new QLineEdit;
-	tf->addRow(text("Editor.Name"), themeName_);
+	tf->addRow(label(text("Editor.Name")), themeName_);
 	for (const char *key : colorKeys) {
 		auto *button = new QPushButton;
 		button->setIconSize(QSize(18, 10));
 		button->setToolTip(text("Editor.Color.Pick.Tip"));
+		button->setStyleSheet(QStringLiteral("text-align: left;"));
 		themeColors_.append(button);
-		tf->addRow(text((QByteArray("Theme.Color.") + key).constData()), button);
+		tf->addRow(label(text((QByteArray("Theme.Color.") + key).constData())), button);
 	}
 	for (const char *key : fontKeys) {
 		auto *family = new QFontComboBox;
-		auto *size = spin(4, 400);
-		auto *bold = new QCheckBox(text("Editor.Bold"));
+		auto *size = number(4, 400, QString(), QStringLiteral(" pt"), text("Editor.Font"));
+		auto *bold = toggle(text("Editor.Bold.Short"), text("Editor.Bold"));
 		themeFonts_.append(family);
 		themeFontSizes_.append(size);
 		themeFontBold_.append(bold);
-		auto *layout = new QVBoxLayout;
-		layout->setContentsMargins(0, 0, 0, 0);
-		layout->setSpacing(4);
-		layout->addWidget(family);
-		layout->addLayout(row({size, bold}));
-		tf->addRow(text((QByteArray("Theme.Font.") + key).constData()), wrap(layout));
+		auto *line = row({family, size, bold});
+		line->setStretch(0, 1);
+		tf->addRow(label(text((QByteArray("Theme.Font.") + key).constData())), line);
 	}
 	themeLogo_ = new QLineEdit;
 	auto *browseLogo = new QPushButton(text("Editor.Image.Browse"));
-	tf->addRow(text("Editor.Theme.Logo"), wrap(row({themeLogo_, browseLogo})));
+	auto *logoLine = row({themeLogo_, browseLogo});
+	logoLine->setStretch(0, 1);
+	tf->addRow(label(text("Editor.Theme.Logo")), logoLine);
 	th->addLayout(tf);
 	auto *themeHint = new QLabel(text("Editor.Theme.Hint"));
 	themeHint->setObjectName("muted");
@@ -308,8 +364,14 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	tabs_ = new QTabWidget;
 	tabs_->addTab(scrolling(templatePage), text("Editor.Tab.Template"));
 	tabs_->addTab(scrolling(themePage), text("Editor.Tab.Theme"));
-	tabs_->setMinimumWidth(340);
-	tabs_->setMaximumWidth(420);
+	tabs_->setMinimumWidth(360);
+	tabs_->setMaximumWidth(400);
+	// Combo boxes ask for the width of their longest item (the font list's is huge): a short
+	// minimum, so the column never grows past the tab and gets cut.
+	for (auto *combo : findChildren<QComboBox *>()) {
+		combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		combo->setMinimumContentsLength(6);
+	}
 
 	// ---- Preview
 	preview_ = new TemplatePreview;
@@ -317,27 +379,25 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	previewData_ = new QComboBox;
 	previewData_->setToolTip(text("Editor.Preview.Data.Tip"));
 	previewStep_ = spin(1, 10);
-	auto *previewRow = row({new QLabel(text("Editor.Preview.Data")), previewData_,
-				new QLabel(text("Editor.Preview.Step")), previewStep_});
-	previewRow->setStretch(1, 1);
-	auto *hint = new QLabel(text("Editor.Preview.Tip"));
-	hint->setObjectName("muted");
-	hint->setWordWrap(true);
 	auto *revert = new QPushButton(text("Editor.Revert"));
 	revert->setToolTip(text("Editor.Revert.Tip"));
 	auto *close = new QPushButton(text("Editor.Close"));
-	auto *buttons = row({revert, close});
-	buttons->insertStretch(0, 1);
+	// One line under the preview: what it shows, at which step, and the editor's two buttons.
+	auto *previewRow = row({label(text("Editor.Preview.Data")), previewData_, label(text("Editor.Preview.Step")),
+				previewStep_, revert, close});
+	previewRow->setStretch(1, 1);
+	auto *hint = new QLabel(text("Editor.Preview.Hint"));
+	hint->setObjectName("muted");
+	hint->setWordWrap(true);
 	auto *right = new QVBoxLayout;
-	right->setSpacing(6);
+	right->setSpacing(4);
 	right->addWidget(preview_, 1);
-	right->addLayout(previewRow);
 	right->addWidget(hint);
-	right->addLayout(buttons);
+	right->addLayout(previewRow);
 
 	auto *body = new QHBoxLayout(this);
-	body->setContentsMargins(10, 10, 10, 10);
-	body->setSpacing(10);
+	body->setContentsMargins(8, 8, 8, 8);
+	body->setSpacing(8);
 	body->addWidget(tabs_);
 	body->addLayout(right, 1);
 
@@ -415,6 +475,9 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 	connect(w_, &QSpinBox::valueChanged, this, [this](int v) { editLayer([&](Layer &l) { l.rect.setWidth(v); }); });
 	connect(h_, &QSpinBox::valueChanged, this,
 		[this](int v) { editLayer([&](Layer &l) { l.rect.setHeight(v); }); });
+	connect(radius_, &QSpinBox::valueChanged, this, [this](int v) { editLayer([&](Layer &l) { l.radius = v; }); });
+	connect(opacity_, &QSpinBox::valueChanged, this,
+		[this](int v) { editLayer([&](Layer &l) { l.opacity = v; }); });
 	connect(text_, &QLineEdit::textChanged, this,
 		[this](const QString &v) { editLayer([&](Layer &l) { l.text = v; }); });
 	connect(colorRef_, &QComboBox::currentIndexChanged, this, [this] {
@@ -441,8 +504,9 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 		[this](const QFont &f) { editLayer([&](Layer &l) { l.font.family = f.family(); }); });
 	connect(fontSize_, &QSpinBox::valueChanged, this,
 		[this](int v) { editLayer([&](Layer &l) { l.font.size = v; }); });
-	connect(bold_, &QCheckBox::toggled, this, [this](bool v) { editLayer([&](Layer &l) { l.font.bold = v; }); });
-	connect(italic_, &QCheckBox::toggled, this,
+	connect(bold_, &QAbstractButton::toggled, this,
+		[this](bool v) { editLayer([&](Layer &l) { l.font.bold = v; }); });
+	connect(italic_, &QAbstractButton::toggled, this,
 		[this](bool v) { editLayer([&](Layer &l) { l.font.italic = v; }); });
 	connect(imagePath_, &QLineEdit::editingFinished, this,
 		[this] { editLayer([&](Layer &l) { l.imagePath = imagePath_->text().trimmed(); }); });
@@ -524,7 +588,7 @@ TemplateEditor::TemplateEditor(OverlayController *controller, QWidget *parent)
 		});
 		connect(themeFontSizes_[i], &QSpinBox::valueChanged, this,
 			[this, key](int v) { editTheme([&](Theme &t) { t.fonts[key].size = v; }); });
-		connect(themeFontBold_[i], &QCheckBox::toggled, this,
+		connect(themeFontBold_[i], &QAbstractButton::toggled, this,
 			[this, key](bool v) { editTheme([&](Theme &t) { t.fonts[key].bold = v; }); });
 	}
 	connect(themeLogo_, &QLineEdit::editingFinished, this,
@@ -758,6 +822,8 @@ void TemplateEditor::refreshLayer()
 	const auto *l = currentLayer();
 	updating_ = true;
 	layerBox_->setEnabled(l != nullptr);
+	// No layer chosen: empty fields, not the last layer's values.
+	layerBox_->setVisible(l != nullptr);
 	if (l) {
 		setText(layerName_, l->name);
 		x_->setValue(qRound(l->rect.x()));
@@ -773,6 +839,9 @@ void TemplateEditor::refreshLayer()
 						      : colorRef_->count() - 1);
 		colorSwatch_->setIcon(swatch(project.resolveColor(l->color)));
 		colorSwatch_->setEnabled(!themeColor);
+		radius_->setEnabled(l->kind == LayerKind::Color || l->kind == LayerKind::Image);
+		radius_->setValue(l->radius);
+		opacity_->setValue(l->opacity);
 		fontRows_->setEnabled(l->kind == LayerKind::Text);
 		const bool themeFont = l->fontRef.startsWith(QLatin1String(themeRefPrefix));
 		fontRef_->setCurrentIndex(themeFont ? qMax(0, fontRef_->findData(l->fontRef)) : fontRef_->count() - 1);

@@ -4,9 +4,17 @@
 
 #include <obs-module.h>
 
+#include <cstring>
+
 #include <QColor>
 #include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
+#include <QImage>
+#include <QPainter>
 #include <QVector>
+
+#include <algorithm>
 
 namespace quickoverlay::layers {
 
@@ -34,6 +42,104 @@ const char *textSourceId()
 		if (obs_source_get_display_name(id))
 			return id;
 	return nullptr;
+}
+
+// A shape drawn once and kept as a PNG in the plugin's configuration folder, named by what it is:
+// a rounded rectangle in a colour (colour layers), or white for the corners' mask (image layers).
+QString shapeFile(const QSize &size, const QColor &color, double radius)
+{
+	if (size.isEmpty())
+		return {};
+	const QByteArray what = QByteArray::number(size.width()) + 'x' + QByteArray::number(size.height()) + ':' +
+				QByteArray::number(color.rgba()) + ':' + QByteArray::number(radius, 'f', 2);
+	char *folder = obs_module_config_path("shapes");
+	const QString dir = QString::fromUtf8(folder ? folder : "");
+	bfree(folder);
+	if (dir.isEmpty() || !QDir().mkpath(dir))
+		return {};
+	const QString path = dir + QStringLiteral("/%1.png").arg(QString::fromLatin1(
+					   QCryptographicHash::hash(what, QCryptographicHash::Sha1).toHex().left(16)));
+	if (QFileInfo::exists(path))
+		return path;
+	QImage image(size, QImage::Format_ARGB32_Premultiplied);
+	image.fill(Qt::transparent);
+	QPainter painter(&image);
+	painter.setRenderHint(QPainter::Antialiasing);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(color);
+	const double r = std::min(radius, std::min(size.width(), size.height()) / 2.0);
+	painter.drawRoundedRect(QRectF(QPointF(0, 0), QSizeF(size)), r, r);
+	painter.end();
+	return image.save(path, "PNG") ? path : QString();
+}
+
+const char *filterId(const char *v2, const char *v1)
+{
+	return obs_source_get_display_name(v2) ? v2 : obs_source_get_display_name(v1) ? v1 : nullptr;
+}
+
+// Adds, updates or (with no settings) removes one of our filters on a source.
+void setFilter(obs_source_t *source, const char *name, const char *id, obs_data_t *settings)
+{
+	obs_source_t *filter = obs_source_get_filter_by_name(source, name);
+	if (!settings || !id) {
+		if (filter) {
+			obs_source_filter_remove(source, filter);
+			obs_source_release(filter);
+		}
+		return;
+	}
+	if (filter) {
+		obs_source_update(filter, settings);
+		obs_source_release(filter);
+		return;
+	}
+	filter = obs_source_create_private(id, name, settings);
+	if (filter) {
+		obs_source_filter_add(source, filter);
+		obs_source_release(filter);
+	}
+}
+
+// Opacity for every kind; rounded corners on images through an alpha mask (a colour layer with
+// corners is already a rounded image).
+void applyEffects(obs_source_t *source, const Layer &layer, double scale)
+{
+	const char *colorFilter = filterId("color_filter_v2", "color_filter");
+	if (layer.opacity < 100 && colorFilter) {
+		obs_data_t *settings = obs_data_create();
+		// Version 2 takes 0 to 1, version 1 a percentage.
+		if (strcmp(colorFilter, "color_filter_v2") == 0)
+			obs_data_set_double(settings, "opacity", layer.opacity / 100.0);
+		else
+			obs_data_set_int(settings, "opacity", layer.opacity);
+		setFilter(source, "QuickOverlay opacity", colorFilter, settings);
+		obs_data_release(settings);
+	} else {
+		setFilter(source, "QuickOverlay opacity", nullptr, nullptr);
+	}
+
+	QString mask;
+	if (layer.kind == LayerKind::Image && layer.radius > 0) {
+		// The mask has the image's own size: the radius is what the box shows, back to its pixels.
+		const QSize native(int(obs_source_get_width(source)), int(obs_source_get_height(source)));
+		if (!native.isEmpty()) {
+			const double shown = std::min(layer.rect.width() * scale / native.width(),
+						      layer.rect.height() * scale / native.height());
+			mask = shapeFile(native, Qt::white, layer.radius * scale / std::max(shown, 0.0001));
+		}
+	}
+	const char *maskFilter = filterId("mask_filter_v2", "mask_filter");
+	if (!mask.isEmpty() && maskFilter) {
+		obs_data_t *settings = obs_data_create();
+		obs_data_set_string(settings, "type", "mask_alpha_filter.effect");
+		obs_data_set_string(settings, "image_path", mask.toUtf8().constData());
+		obs_data_set_bool(settings, "stretch", true);
+		setFilter(source, "QuickOverlay corners", maskFilter, settings);
+		obs_data_release(settings);
+	} else {
+		setFilter(source, "QuickOverlay corners", nullptr, nullptr);
+	}
 }
 
 bool hasFields(const Layer &layer)
@@ -69,12 +175,23 @@ obs_data_t *layerSettings(const Project &project, const Layer &layer, const QHas
 #endif
 		break;
 	}
-	case LayerKind::Color:
+	case LayerKind::Color: {
+		const QSize size(qMax(1, qRound(layer.rect.width() * scale)),
+				 qMax(1, qRound(layer.rect.height() * scale)));
+		if (layer.radius > 0) {
+			// Rounded: the shape drawn once as an image of the box's size.
+			id = "image_source";
+			const QString file =
+				shapeFile(size, QColor(project.resolveColor(layer.color)), layer.radius * scale);
+			obs_data_set_string(settings, "file", file.toUtf8().constData());
+			break;
+		}
 		id = "color_source_v3";
 		obs_data_set_int(settings, "color", obsColor(project.resolveColor(layer.color)));
-		obs_data_set_int(settings, "width", qMax(1, qRound(layer.rect.width() * scale)));
-		obs_data_set_int(settings, "height", qMax(1, qRound(layer.rect.height() * scale)));
+		obs_data_set_int(settings, "width", size.width());
+		obs_data_set_int(settings, "height", size.height());
 		break;
+	}
 	case LayerKind::Image: {
 		id = "image_source";
 		QString path = layer.imagePath;
@@ -138,7 +255,10 @@ obs_source_t *sourceFor(const Project &project, const Layer &layer, const QHash<
 			}
 		} else {
 			// The same settings, the same source: in A, in B and in the next title.
-			const QByteArray json = obs_data_get_json(settings);
+			// Corners and opacity are filters, not settings: they make another source too.
+			const QByteArray json = QByteArray(obs_data_get_json(settings)) + "|r" +
+						QByteArray::number(layer.radius) + "|o" +
+						QByteArray::number(layer.opacity);
 			const QString key =
 				layer.id + ':' + kind + ':' +
 				QString::fromLatin1(
@@ -157,6 +277,8 @@ obs_source_t *sourceFor(const Project &project, const Layer &layer, const QHash<
 		}
 	}
 	obs_data_release(settings);
+	if (source)
+		applyEffects(source, layer, scale);
 	return source;
 }
 } // namespace
