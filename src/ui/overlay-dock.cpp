@@ -3,6 +3,7 @@
 #include "ui/overlay-dock.hpp"
 #include "controller/overlay-controller.hpp"
 #include "ui/look.hpp"
+#include "ui/template-editor.hpp"
 
 #include <obs-module.h>
 
@@ -16,6 +17,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QShortcut>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace quickoverlay {
@@ -92,11 +94,13 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	countdown_ = new QLabel(this);
 	countdown_->setObjectName("countdown");
 	countdown_->setToolTip(text("Dock.Countdown.Tip"));
+	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
 	auto *import = look::iconButton(look::icon::importCsv, text("Dock.Import.Tip"), QStringLiteral("CSV"));
 	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
 	header->addWidget(dot_);
 	header->addWidget(onAir_, 1);
 	header->addWidget(countdown_);
+	header->addWidget(editor);
 	header->addWidget(import);
 	header->addWidget(about);
 	column->addLayout(header);
@@ -141,6 +145,7 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	connect(take_, &QPushButton::clicked, controller, &OverlayController::take);
 	connect(shortcut, &QShortcut::activated, controller, &OverlayController::take);
 	connect(import, &QPushButton::clicked, this, &OverlayDock::importCsv);
+	connect(editor, &QPushButton::clicked, this, &OverlayDock::showEditor);
 	connect(about, &QPushButton::clicked, this, &OverlayDock::showAbout);
 	connect(rundown_, &QListWidget::currentRowChanged, this, [this](int row) {
 		if (controller_ && row >= 0 && row != controller_->selected())
@@ -229,6 +234,36 @@ void OverlayDock::refresh()
 	take_->setEnabled(channel.hasReady() || hasItems);
 	continue_->setEnabled(channel.isOnAir());
 	clear_->setEnabled(channel.isOnAir());
+}
+
+void OverlayDock::showEditor()
+{
+	if (!controller_)
+		return;
+	if (editor_) {
+		editor_->show();
+		editor_->raise();
+		editor_->activateWindow();
+		return;
+	}
+	// Not modal and not a child window of the panel: it stays open beside OBS during the show.
+	editor_ = new TemplateEditor(controller_, window());
+	editor_->setWindowFlag(Qt::Window);
+	connect(editor_, &QDialog::finished, this, [this] {
+		TemplateEditor *closing = editor_;
+		editor_ = nullptr;
+		if (!closing)
+			return;
+		// The preview stops drawing now; the window goes once libobs-opengl has nothing queued for it.
+		closing->retirePreview();
+		QTimer::singleShot(150, closing, &QObject::deleteLater);
+	});
+	editor_->show();
+}
+
+void OverlayDock::shutdown()
+{
+	delete editor_.data();
 }
 
 void OverlayDock::importCsv()

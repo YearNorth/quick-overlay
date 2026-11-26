@@ -38,6 +38,10 @@ OverlayController::OverlayController(QObject *parent) : QObject(parent)
 {
 	clock_.start();
 	// Ten times a second while an auto out is armed: the countdown in the panel and the out on time.
+	// Edits are saved once the operator pauses, not at every key.
+	saveLater_.setSingleShot(true);
+	saveLater_.setInterval(1000);
+	connect(&saveLater_, &QTimer::timeout, this, &OverlayController::configurationChanged);
 	tick_.setInterval(100);
 	connect(&tick_, &QTimer::timeout, this, [this] {
 		apply(channel_.tick(now()));
@@ -112,8 +116,9 @@ void OverlayController::apply(const Actions &actions)
 		return;
 	for (const auto &a : actions) {
 		const auto *item = project_.item(a.itemId);
-		blog(LOG_INFO, "[quick-overlay] %s %s%s%s step %d: %s", kindName(a.kind), slotName(a.slot),
-		     a.from != Slot::None ? " from " : "", a.from != Slot::None ? slotName(a.from) : "", a.step,
+		blog(a.kind == Action::Prepare ? LOG_DEBUG : LOG_INFO, "[quick-overlay] %s %s%s%s step %d: %s",
+		     kindName(a.kind), slotName(a.slot), a.from != Slot::None ? " from " : "",
+		     a.from != Slot::None ? slotName(a.from) : "", a.step,
 		     item ? project_.titleOf(*item).toUtf8().constData() : "?");
 	}
 	Q_EMIT channelActions(actions);
@@ -129,6 +134,98 @@ void OverlayController::updateTimer()
 	} else {
 		tick_.stop();
 	}
+}
+
+void OverlayController::edited()
+{
+	// What is ready is prepared again from the edited project: its look, and its number of steps
+	// and auto out. What is on air changes only at the next TAKE.
+	if (channel_.hasReady()) {
+		if (const auto *item = project_.item(channel_.readyItem()))
+			apply(channel_.cue(cueFor(*item)));
+	}
+	Q_EMIT projectEdited();
+	Q_EMIT stateChanged();
+	saveLater_.start();
+}
+
+void OverlayController::editTemplate(const OverlayTemplate &tpl)
+{
+	for (auto &t : project_.templates)
+		if (t.id == tpl.id) {
+			t = tpl;
+			edited();
+			return;
+		}
+	project_.templates.append(tpl);
+	edited();
+}
+
+bool OverlayController::removeTemplate(const QString &id)
+{
+	if (project_.templates.size() < 2)
+		return false;
+	for (int i = 0; i < project_.templates.size(); ++i)
+		if (project_.templates[i].id == id) {
+			project_.templates.removeAt(i);
+			for (auto &item : project_.rundown)
+				if (item.templateId == id)
+					item.templateId = project_.templates.first().id;
+			edited();
+			return true;
+		}
+	return false;
+}
+
+void OverlayController::editTheme(const Theme &theme)
+{
+	for (auto &t : project_.themes)
+		if (t.id == theme.id) {
+			t = theme;
+			edited();
+			return;
+		}
+	project_.themes.append(theme);
+	edited();
+}
+
+bool OverlayController::removeTheme(const QString &id)
+{
+	if (project_.themes.size() < 2)
+		return false;
+	for (int i = 0; i < project_.themes.size(); ++i)
+		if (project_.themes[i].id == id) {
+			project_.themes.removeAt(i);
+			if (project_.activeThemeId == id)
+				project_.activeThemeId = project_.themes.first().id;
+			edited();
+			return true;
+		}
+	return false;
+}
+
+void OverlayController::setActiveTheme(const QString &id)
+{
+	if (!project_.theme(id) || project_.activeThemeId == id)
+		return;
+	project_.activeThemeId = id;
+	edited();
+}
+
+void OverlayController::setTransitionMs(int ms)
+{
+	if (project_.channels.isEmpty() || project_.channels.first().transitionMs == ms)
+		return;
+	project_.channels.first().transitionMs = qBound(0, ms, 10000);
+	edited();
+}
+
+void OverlayController::restoreProject(const Project &project)
+{
+	project_ = project;
+	if (selected_ >= project_.rundown.size())
+		selected_ = project_.rundown.isEmpty() ? -1 : int(project_.rundown.size()) - 1;
+	edited();
 }
 
 bool OverlayController::importCsv(const QString &path, QString *error)

@@ -58,6 +58,15 @@ QPushButton[iconOnly="true"] { padding: 0; min-width: 24px; max-width: 24px; min
 #take:enabled { background: #e0393a; border-color: #e0393a; color: white; }
 #take:enabled:hover { background: #ef4a4b; }
 #sectionTitle { font-weight: 600; }
+QTabWidget::pane { border: 1px solid #3f424e; border-radius: 4px; top: -1px; }
+QTabBar::tab { background: transparent; color: #a0a3b4; border: 1px solid #3f424e; padding: 4px 12px; min-height: 18px; }
+QTabBar::tab:first { border-top-left-radius: 5px; }
+QTabBar::tab:last { border-top-right-radius: 5px; border-left: 0; }
+QTabBar::tab:selected { background: #383b45; color: #e9eaf0; }
+QDoubleSpinBox, QFontComboBox { background: #2d2f37; color: #e9eaf0; border: 1px solid #3f424e; border-radius: 4px; padding: 3px 6px; min-height: 18px; }
+QDoubleSpinBox:focus { border-color: #4c7fe0; }
+QWidget:disabled QLabel { color: #6e7180; }
+QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }
 #statusDot { border-radius: 4px; background: transparent; border: 1px solid #4a4d5a; }
 #statusDot[state="ready"] { background: #e8930f; border-color: #e8930f; }
 #statusDot[state="onAir"] { background: #e0393a; border-color: #e0393a; }
@@ -85,6 +94,13 @@ const char *importCsv = LINE(
 	R"(<path d="M9.5 1.8H4a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.3z"/><path d="M9.5 1.8v3.5H13M5.5 8.5h5M5.5 11h5"/>)");
 // EasyMatrix's information sign.
 const char *info = LINE(R"(<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4.2"/><circle cx="8" cy="4.9" r=".45"/>)");
+// EasyMatrix's layers, plus and trash.
+const char *editor = LINE(R"(<path d="M8 2.2l6 3.1-6 3.1-6-3.1z"/><path d="M2 8.2l6 3.1 6-3.1M2 11l6 3.1 6-3.1"/>)");
+const char *plus = LINE(R"(<path d="M8 3v10M3 8h10"/>)");
+const char *trash =
+	LINE(R"(<path d="M2.5 4.2h11M6.2 4.2V2.6h3.6v1.6M3.8 4.2l.7 9.2h7l.7-9.2M6.6 6.8v4.2M9.4 6.8v4.2"/>)");
+const char *up = LINE(R"(<path d="M3.5 10L8 5.5l4.5 4.5"/>)");
+const char *down = LINE(R"(<path d="M3.5 6L8 10.5 12.5 6"/>)");
 #undef LINE
 } // namespace icon
 

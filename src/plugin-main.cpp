@@ -119,6 +119,8 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 	if (renderer && event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
 		renderer->reset();
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
+		if (dock)
+			dock->shutdown();
 		if (renderer)
 			renderer->shutdown();
 		obs_frontend_remove_save_callback(on_save_load, nullptr);

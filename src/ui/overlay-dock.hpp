@@ -12,6 +12,7 @@ class QPushButton;
 namespace quickoverlay {
 
 class OverlayController;
+class TemplateEditor;
 
 // The panel, as EasyMatrix's: what is on air and what is ready, the rundown, and the director's
 // commands (Precedente, Prossimo, Anteprima, Continue, Clear, TAKE). No video inside it: as
@@ -22,14 +23,18 @@ class OverlayDock : public QWidget {
 
 public:
 	explicit OverlayDock(OverlayController *controller, QWidget *parent = nullptr);
+	// OBS is closing: the editor and its preview go at once, before libobs.
+	void shutdown();
 
 private:
 	void refresh();
 	void rebuildRundown();
 	void importCsv();
 	void showAbout();
+	void showEditor();
 
 	QPointer<OverlayController> controller_;
+	QPointer<TemplateEditor> editor_;
 	QWidget *dot_ = nullptr;
 	QLabel *onAir_ = nullptr;
 	QLabel *countdown_ = nullptr;

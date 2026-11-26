@@ -73,6 +73,10 @@ add_library(quick-overlay MODULE
   src/plugin-main.cpp
   src/controller/overlay-controller.cpp src/controller/overlay-controller.hpp
   src/obs/channel-source.cpp src/obs/channel-source.hpp
+  src/obs/layer-scene.cpp src/obs/layer-scene.hpp
+  src/surface/render-surface.cpp src/surface/render-surface.hpp
+  src/ui/template-preview.cpp src/ui/template-preview.hpp
+  src/ui/template-editor.cpp src/ui/template-editor.hpp
   src/obs/overlay-renderer.cpp src/obs/overlay-renderer.hpp
   src/ui/look.cpp src/ui/look.hpp
   src/ui/overlay-dock.cpp src/ui/overlay-dock.hpp)

@@ -2,7 +2,7 @@
 
 Plugin OBS della suite YearNorth: titoli guidati da dati e overlay per eventi live (scaletta, temi, Take, Continue, uscita automatica). Funziona da solo e si integra con EasyMatrix e FlyingLayers quando ci sono.
 
-Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progetto»). Stato: 0.1.0, modello dati, pannello e motore OBS per un canale. L'editor non c'è ancora: si usa il template predefinito.
+Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progetto»). Stato: 0.1.0, modello dati, pannello, motore OBS per un canale ed editor dei template.
 
 ## Cosa c'è nella 0.1.0
 
@@ -23,14 +23,19 @@ Piano generale: `../piano-plugin-obs-v2.md`, sezione 4.3 («Decisioni di progett
   - come in EasyMatrix la fine della transizione si legge dal suo tempo (una transizione privata non finisce da sola), e una Anteprima chiesta durante una transizione aspetta la fine;
   - testi con le fonti di testo di OBS (FreeType su macOS, GDI+ su Windows), ridotti se più lunghi del loro riquadro; posizioni scalate dalla dimensione del template a quella della tela.
 
+- **Editor** (icona dei livelli nel pannello), non modale: resta aperto durante lo spettacolo accanto al pannello, i cui comandi e hotkey continuano a funzionare.
+  - *Template*: scelta, nuovo (copia), eliminazione; nome, passi, uscita automatica; livelli (testo, colore, immagine) con ordine, posizione e dimensione, testo con i campi `{nome}`, colore e font del tema o propri, immagine o logo del tema, passi in cui il livello è visibile; durata della transizione del canale.
+  - *Tema*: tema attivo, nuovo (copia), eliminazione; nome, quattro colori (principale, secondario, testo, sfondo), font dei titoli e del testo, logo.
+  - *Anteprima*: disegnata da OBS con lo stesso codice del canale (`layer-scene.cpp`), su un fondo grigio per vedere la trasparenza. Mostra ciò che è in anteprima, oppure un elemento della scaletta o i nomi dei campi, a un passo scelto. Clic per scegliere un livello, trascinamento per spostarlo, angolo in basso a destra per ridimensionarlo, frecce per 1 pixel (Maiusc: 10).
+  - Ogni modifica vale subito: l'elemento in anteprima viene preparato di nuovo, quello in onda cambia al prossimo TAKE. Una fascia modificata diventa una nuova sorgente, così quella in onda non cambia. *Annulla le modifiche* rimette template e temi com'erano all'apertura. Il salvataggio nella collezione avviene un secondo dopo l'ultima modifica.
+
 Le azioni del canale sono scritte anche nel log di OBS (`[quick-overlay]`).
 
 ## Prossimi passi
 
-1. Editor non modale: aspetto del template, tema e **anteprima** dell'istanza pronta.
-2. Liste modificabili nel pannello, scaletta riordinabile, elementi senza lista.
-3. Richieste vendor obs-websocket per gli stessi comandi, più «imposta campo».
-4. v1.1: codice QR, più canali, preset overlay.
+1. Liste modificabili nel pannello, scaletta riordinabile, elementi senza lista.
+2. Richieste vendor obs-websocket per gli stessi comandi, più «imposta campo».
+3. v1.1: codice QR, più canali, preset overlay.
 
 ## Requisiti
 
@@ -83,8 +88,9 @@ scripts/check-windows-dll.sh build-release-win-arm64/quick-overlay.dll arm64
 - `src/plugin-main.cpp`: caricamento del modulo, dock, hotkey, salvataggio nella collezione, eventi di OBS
 - `src/model/`: temi, template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; regole del canale (Anteprima, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
 - `src/controller/`: il controller sul thread Qt, che esegue i comandi da pannello e hotkey
-- `src/obs/`: la sorgente QuickOverlay e il motore del canale (scene A/B, livelli, transizione)
-- `src/ui/`: stile e icone (da EasyMatrix), il pannello
+- `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`) e il motore del canale (scene A/B, transizione)
+- `src/surface/`: superficie `obs_display` (da MultiMonitor)
+- `src/ui/`: stile e icone (da EasyMatrix), il pannello, l'editor e la sua anteprima
 - `tests/`: test del modello, del CSV e del canale (`ctest --test-dir build-release-mac`)
 - `data/locale/`: traduzioni (en-US, it-IT)
 - `cmake/`: toolchain clang-cl per Windows, Info.plist e risorsa di versione

@@ -47,6 +47,18 @@ public:
 	// the rundown the rows not in it yet, with the first template. False with `error` set.
 	bool importCsv(const QString &path, QString *error);
 
+	// The editor's changes, live: what is ready is rebuilt at once, what is on air at the next
+	// TAKE. Saved with the collection a second after the last change.
+	void editTemplate(const OverlayTemplate &tpl); // Replaces the one with its id, or adds it.
+	// Refused for the last template; rundown items using it move to the first one left.
+	bool removeTemplate(const QString &id);
+	void editTheme(const Theme &theme); // Replaces the one with its id, or adds it.
+	bool removeTheme(const QString &id);
+	void setActiveTheme(const QString &id);
+	void setTransitionMs(int ms);
+	// Annulla in the editor: the project as it was, without touching what is on air or ready.
+	void restoreProject(const Project &project);
+
 	// The scene collection: CLEANUP forgets the show, without touching what OBS saves.
 	void handleFrontendEvent(int event);
 	void shutdown();
@@ -55,6 +67,8 @@ Q_SIGNALS:
 	void stateChanged();
 	// The project changed and should be saved with the collection.
 	void configurationChanged();
+	// Templates or themes changed: the preview and the ready instance follow.
+	void projectEdited();
 	void channelActions(const quickoverlay::Actions &actions);
 
 private:
@@ -67,6 +81,8 @@ private:
 	int selected_ = -1;
 	QElapsedTimer clock_;
 	QTimer tick_;
+	QTimer saveLater_;
+	void edited();
 };
 
 } // namespace quickoverlay

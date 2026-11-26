@@ -35,6 +35,11 @@ extern const char *continueStep;
 extern const char *clear; // The cross of EasyMatrix.
 extern const char *importCsv;
 extern const char *info;
+extern const char *editor; // EasyMatrix's layers: the templates' editor.
+extern const char *plus;
+extern const char *trash;
+extern const char *up;
+extern const char *down;
 } // namespace icon
 
 // Text colour, and a faint version for disabled buttons.
