@@ -45,6 +45,9 @@ public:
 	// TAKE: the selected item goes on air, and the selection moves to the next item. On the title
 	// already on air: it is updated where it is (Refresh).
 	void take();
+	// TAKE on the title on air can update it: its look, theme, data or steps changed since it went
+	// on air. Otherwise there is no transition to make, and TAKE is greyed.
+	bool canUpdate() const;
 	void continueStep();
 	void clear();
 
@@ -87,12 +90,10 @@ public:
 	void addRundownItem(const RundownItem &item, int at = -1); // -1: after the selection.
 	void editRundownItem(const RundownItem &item);
 	// The rundown as a table (the Scaletta window): a cell (a correction over the source, kept
-	// when it is read again), a row's style and theme, a style or theme for every row, columns.
+	// when it is read again), a row's style and theme, columns.
 	void setItemValue(const QString &itemId, const QString &field, const QString &value);
 	void setItemTemplate(const QString &itemId, const QString &templateId);
 	void setItemTheme(const QString &itemId, const QString &themeId); // Empty: the event's.
-	void setAllTemplates(const QString &templateId);
-	void setEventTheme(const QString &themeId); // And every row back to the event's theme.
 	bool addColumn(const QString &name);
 	bool renameColumn(const QString &from, const QString &to);
 	bool removeColumn(const QString &field);
@@ -135,7 +136,8 @@ private:
 	QElapsedTimer clock_;
 	QTimer tick_;
 	QTimer saveLater_;
-	int reading_ = 0; // Links being downloaded.
+	int reading_ = 0;           // Links being downloaded.
+	QByteArray onAirSignature_; // How the title on air looked when it went on air.
 	std::vector<std::thread> workers_;
 };
 

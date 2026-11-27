@@ -263,13 +263,15 @@ void OverlayDock::refresh()
 	const bool hasItems = !project.rundown.isEmpty();
 	previous_->setEnabled(controller_->selected() > 0);
 	next_->setEnabled(hasItems && controller_->selected() + 1 < project.rundown.size());
-	// TAKE puts on air what is ready, or updates the title on air when it is the one selected.
+	// TAKE puts on air what is ready, or, on the title on air, applies what changed in it.
 	const bool selectedOnAir = channel.isOnAir() && controller_->selected() >= 0 &&
 				   controller_->selected() < project.rundown.size() &&
 				   project.rundown[controller_->selected()].id == channel.onAirItem();
-	take_->setEnabled(channel.hasReady() || selectedOnAir);
-	take_->setText(selectedOnAir && !channel.hasReady() ? text("Dock.Update") : text("Dock.Take"));
-	take_->setToolTip(selectedOnAir && !channel.hasReady() ? text("Dock.Update.Tip") : takeTip_);
+	// Greyed when there is no transition to make: nothing ready, and the title on air unchanged.
+	const bool updating = selectedOnAir && !channel.hasReady();
+	take_->setEnabled(channel.hasReady() || (updating && controller_->canUpdate()));
+	take_->setToolTip(updating ? text(controller_->canUpdate() ? "Dock.Update.Tip" : "Dock.Update.None")
+				   : takeTip_);
 	continue_->setEnabled(channel.isOnAir());
 	clear_->setEnabled(channel.isOnAir());
 }

@@ -305,6 +305,55 @@ FontSpec Project::resolveFont(const Layer &layer, const Theme *theme) const
 	return font;
 }
 
+QByteArray Project::renderSignature(const RundownItem &it) const
+{
+	QByteArray s = it.templateId.toUtf8();
+	auto add = [&s](const QString &v) {
+		s += '\x1f' + v.toUtf8();
+	};
+	if (const auto *t = findTemplate(it.templateId)) {
+		add(QString::number(t->width) + 'x' + QString::number(t->height) + '/' + QString::number(t->steps) +
+		    '/' + QString::number(t->autoOutMs));
+		for (const auto &l : t->layers) {
+			add(l.id);
+			add(QString::number(int(l.kind)));
+			add(QStringLiteral("%1,%2,%3,%4")
+				    .arg(l.rect.x())
+				    .arg(l.rect.y())
+				    .arg(l.rect.width())
+				    .arg(l.rect.height()));
+			add(l.text);
+			add(l.color);
+			add(l.fontRef);
+			add(l.font.family + QString::number(l.font.size) + QString::number(l.font.bold) +
+			    QString::number(l.font.italic));
+			add(l.imagePath);
+			add(QStringLiteral("%1/%2/%3/%4").arg(l.radius).arg(l.opacity).arg(l.fromStep).arg(l.untilStep));
+		}
+	}
+	if (const auto *theme = themeFor(it)) {
+		add(theme->id);
+		QStringList keys = theme->colors.keys();
+		keys.sort();
+		for (const auto &k : keys)
+			add(k + '=' + theme->colors.value(k));
+		keys = theme->fonts.keys();
+		keys.sort();
+		for (const auto &k : keys) {
+			const auto f = theme->fonts.value(k);
+			add(k + '=' + f.family + QString::number(f.size) + QString::number(f.bold) +
+			    QString::number(f.italic));
+		}
+		add(theme->logoPath);
+	}
+	const auto values = valuesFor(it);
+	QStringList keys = values.keys();
+	keys.sort();
+	for (const auto &k : keys)
+		add(k + '=' + values.value(k));
+	return s;
+}
+
 int Project::autoOutFor(const RundownItem &it) const
 {
 	const auto *t = findTemplate(it.templateId);

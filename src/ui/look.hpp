@@ -38,6 +38,10 @@ extern const char *lists;  // EasyMatrix's list: the lists' editor.
 extern const char *editor; // EasyMatrix's layers: the templates' editor.
 extern const char *plus;
 extern const char *reload;
+extern const char *rowAdd;
+extern const char *rowRemove;
+extern const char *columnAdd;
+extern const char *columnRemove;
 extern const char *trash;
 extern const char *up;
 extern const char *down;

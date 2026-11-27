@@ -268,6 +268,25 @@ int main()
 		      "removeField: only a column no template uses");
 	}
 
+	// ---- What is on air changed?
+	{
+		Project q = p;
+		const auto *item = q.item(fromRow.id);
+		const QByteArray before = q.renderSignature(*item);
+		check(q.renderSignature(*item) == before, "renderSignature: stable");
+		q.setItemValue(own.id, "name", "Altro");
+		check(q.renderSignature(*q.item(fromRow.id)) == before,
+		      "renderSignature: another item's edit changes nothing");
+		q.setItemValue(fromRow.id, "role", "Primario");
+		check(q.renderSignature(*q.item(fromRow.id)) != before, "renderSignature: a value");
+		q.setItemValue(fromRow.id, "role", "Cardiologa");
+		q.themes.first().colors.insert("primary", "#123456");
+		check(q.renderSignature(*q.item(fromRow.id)) != before, "renderSignature: the theme");
+		Project r = p;
+		r.templates.first().autoOutMs = 1234;
+		check(r.renderSignature(*r.item(fromRow.id)) != before, "renderSignature: the template's time");
+	}
+
 	// ---- JSON round trip
 	{
 		const QByteArray json = p.toJson();

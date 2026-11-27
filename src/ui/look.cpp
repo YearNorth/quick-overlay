@@ -101,6 +101,14 @@ const char *trash =
 	LINE(R"(<path d="M2.5 4.2h11M6.2 4.2V2.6h3.6v1.6M3.8 4.2l.7 9.2h7l.7-9.2M6.6 6.8v4.2M9.4 6.8v4.2"/>)");
 // A circular arrow: read the file again.
 const char *reload = LINE(R"(<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M11.8 1.8v2.8H9"/>)");
+// A table with a row or a column marked, and a plus or a minus: rows and columns of the rundown.
+const char *rowAdd =
+	LINE(R"(<rect x="1.8" y="2.8" width="9" height="10.4" rx="1"/><path d="M1.8 8h9M13.2 6v4M11.2 8h4"/>)");
+const char *rowRemove = LINE(R"(<rect x="1.8" y="2.8" width="9" height="10.4" rx="1"/><path d="M1.8 8h9M11.2 8h4"/>)");
+const char *columnAdd =
+	LINE(R"(<rect x="2.8" y="1.8" width="10.4" height="9" rx="1"/><path d="M8 1.8v9M8 11.2v4M6 13.2h4"/>)");
+const char *columnRemove =
+	LINE(R"(<rect x="2.8" y="1.8" width="10.4" height="9" rx="1"/><path d="M8 1.8v9M6 13.2h4"/>)");
 const char *up = LINE(R"(<path d="M3.5 10L8 5.5l4.5 4.5"/>)");
 const char *down = LINE(R"(<path d="M3.5 6L8 10.5 12.5 6"/>)");
 #undef LINE

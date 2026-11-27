@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -17,7 +18,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSet>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -40,12 +40,12 @@ QString fieldTitle(const QString &field)
 	return title == QString::fromUtf8(key) ? field : title;
 }
 
-constexpr int fixedColumns = 2; // Stile, Tema.
+enum Column { CheckColumn = 0, StyleColumn = 1, ThemeColumn = 2, FirstField = 3 };
 
 // What the table shows, to rebuild it only when the project changed elsewhere.
 QByteArray signature(const Project &p)
 {
-	QByteArray s = p.activeThemeId.toUtf8() + '\x1d' + p.rundownFields().join(QChar(0x1f)).toUtf8();
+	QByteArray s = p.rundownFields().join(QChar(0x1f)).toUtf8();
 	for (const auto &t : p.templates)
 		s += '\x1e' + t.id.toUtf8() + '\x1f' + t.name.toUtf8() + '\x1f' + t.fields().join(QChar(0x1f)).toUtf8();
 	for (const auto &t : p.themes)
@@ -58,45 +58,83 @@ QByteArray signature(const Project &p)
 	}
 	return s;
 }
+
+// A thin vertical line between groups of the toolbar.
+QFrame *separator()
+{
+	auto *line = new QFrame;
+	line->setFrameShape(QFrame::VLine);
+	line->setObjectName("toolbarSeparator");
+	line->setFixedWidth(1);
+	return line;
+}
 } // namespace
 
 RundownDialog::RundownDialog(OverlayController *controller, QWidget *parent) : QDialog(parent), controller_(controller)
 {
 	setWindowTitle(text("Rundown.Title"));
+	// The table in the panel's colours: the row numbers look like the cells, not like a header.
 	setStyleSheet(look::styleSheet() + QStringLiteral(R"(
-QTableWidget { background: #1c1d23; gridline-color: #2d2f37; selection-background-color: #383b45; selection-color: #e9eaf0; }
+QTableWidget { background: #1c1d23; gridline-color: #2d2f37; border: 1px solid #3f424e; border-radius: 4px; selection-background-color: #383b45; selection-color: #e9eaf0; }
 QTableWidget QComboBox { border: 0; border-radius: 0; background: transparent; padding: 0 4px; min-height: 0; }
-QHeaderView::section { background: #23242b; color: #a0a3b4; border: 0; border-right: 1px solid #2d2f37; border-bottom: 1px solid #3f424e; padding: 3px 6px; }
-QHeaderView::section:vertical { padding: 0 6px; }
+QHeaderView { background: #1c1d23; border: 0; }
+QHeaderView::section { background: #23242b; color: #a0a3b4; border: 0; border-right: 1px solid #2d2f37; border-bottom: 1px solid #3f424e; padding: 4px 6px; font-weight: 600; }
+QHeaderView::section:vertical { background: #1c1d23; color: #a0a3b4; font-weight: 400; border-right: 1px solid #2d2f37; border-bottom: 1px solid #2d2f37; padding: 0 8px; }
+QTableCornerButton::section { background: #23242b; border: 0; border-right: 1px solid #2d2f37; border-bottom: 1px solid #3f424e; }
+QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; border-color: #363842; }
+#toolbarSeparator { background: #3f424e; border: 0; margin: 4px 2px; }
+#toolbarLabel { color: #a0a3b4; }
 )"));
 	setModal(false);
 	setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-	resize(880, 520);
+	resize(900, 540);
 
-	// Toolbar: where rows come from, then rows and columns.
-	import_ = new QPushButton(text("Rundown.Import"));
-	import_->setToolTip(text("Dock.Import.Tip"));
-	auto *reload = new QPushButton(text("Rundown.Sources"));
-	reload->setToolTip(text("Rundown.Sources.Tip"));
-	auto *addRowButton = new QPushButton(text("Lists.AddRow"));
-	auto *removeRows = new QPushButton(text("Lists.RemoveRows"));
-	removeRows->setToolTip(text("Rundown.RemoveRows.Tip"));
-	auto *addColumn = new QPushButton(text("Lists.AddColumn"));
+	// ---- Toolbar: sources | rows | columns | (status) selection
+	import_ = look::iconButton(look::icon::importCsv, text("Rundown.Import.Tip"), QStringLiteral("CSV"));
+	sources_ = look::iconButton(look::icon::reload, text("Rundown.Sources.Tip"), QStringLiteral("R"));
+	auto *addRowButton = look::iconButton(look::icon::rowAdd, text("Rundown.AddRow.Tip"), QStringLiteral("+"));
+	removeRows_ = look::iconButton(look::icon::rowRemove, text("Rundown.RemoveRows.Tip"), QStringLiteral("-"));
+	auto *addColumnButton =
+		look::iconButton(look::icon::columnAdd, text("Rundown.AddColumn.Tip"), QStringLiteral("+"));
+	removeColumn_ =
+		look::iconButton(look::icon::columnRemove, text("Rundown.RemoveColumn.Tip"), QStringLiteral("-"));
 	status_ = new QLabel;
 	status_->setObjectName("muted");
-	auto *top = new QHBoxLayout;
-	for (auto *b : {import_, reload, addRowButton, removeRows, addColumn})
-		top->addWidget(b);
-	top->addStretch(1);
-	top->addWidget(status_);
+	auto *selectionLabel = new QLabel(text("Rundown.Selection"));
+	selectionLabel->setObjectName("toolbarLabel");
+	selectAll_ = new QPushButton(text("Rundown.SelectAll"));
+	selectNone_ = new QPushButton(text("Rundown.SelectNone"));
+	applyStyle_ = new QComboBox;
+	applyStyle_->setToolTip(text("Rundown.ApplyStyle.Tip"));
+	applyTheme_ = new QComboBox;
+	applyTheme_->setToolTip(text("Rundown.ApplyTheme.Tip"));
+	for (auto *box : {applyStyle_, applyTheme_}) {
+		box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		box->setMinimumContentsLength(10);
+	}
 
+	auto *top = new QHBoxLayout;
+	top->setSpacing(6);
+	for (QWidget *w : std::initializer_list<QWidget *>{import_, sources_, separator(), addRowButton, removeRows_,
+							   separator(), addColumnButton, removeColumn_})
+		top->addWidget(w);
+	top->addSpacing(8);
+	top->addWidget(status_);
+	top->addStretch(1);
+	for (QWidget *w :
+	     std::initializer_list<QWidget *>{selectionLabel, selectAll_, selectNone_, applyStyle_, applyTheme_})
+		top->addWidget(w);
+
+	// ---- Table
 	table_ = new QTableWidget;
 	table_->setToolTip(text("Rundown.Table.Tip"));
 	table_->setSelectionBehavior(QAbstractItemView::SelectItems);
 	table_->setContextMenuPolicy(Qt::CustomContextMenu);
 	table_->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
 	table_->horizontalHeader()->setStretchLastSection(true);
-	table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+	table_->horizontalHeader()->setHighlightSections(false);
+	table_->verticalHeader()->setHighlightSections(false);
+	table_->verticalHeader()->setDefaultAlignment(Qt::AlignCenter);
 	// Rows are reordered by dragging their number.
 	table_->verticalHeader()->setSectionsMovable(true);
 	table_->verticalHeader()->setToolTip(text("Rundown.Order.Tip"));
@@ -110,10 +148,13 @@ QHeaderView::section:vertical { padding: 0 6px; }
 	bottom->addWidget(close);
 
 	auto *column = new QVBoxLayout(this);
+	column->setContentsMargins(10, 10, 10, 10);
+	column->setSpacing(8);
 	column->addLayout(top);
 	column->addWidget(table_, 1);
 	column->addLayout(bottom);
 
+	// ---- Sources
 	connect(import_, &QPushButton::clicked, this, [this] {
 		QMenu menu(this);
 		auto *file = menu.addAction(text("Import.File"));
@@ -124,83 +165,80 @@ QHeaderView::section:vertical { padding: 0 6px; }
 		else if (chosen == link)
 			importLink();
 	});
-	// The files and sheets the rows come from: read again, header or not, or taken away.
-	connect(reload, &QPushButton::clicked, this, [this, reload] {
-		if (!controller_)
-			return;
-		QMenu menu(this);
-		auto warn = [this](const QString &source, const QString &error) {
-			QMessageBox::warning(this, text("Rundown.Title"), text("Import.Failed").arg(source, error));
-		};
-		auto *all = menu.addAction(text("Rundown.Sources.ReloadAll"));
-		connect(all, &QAction::triggered, this, [this, warn] {
-			QString error;
-			if (!controller_->reloadAll(&error))
-				warn(QString(), error);
-		});
-		bool any = false;
-		for (const auto &l : controller_->project().lists) {
-			if (l.sourcePath.isEmpty())
-				continue;
-			any = true;
-			auto *sub = menu.addMenu(l.name);
-			sub->setToolTipsVisible(true);
-			sub->menuAction()->setToolTip(l.sourcePath);
-			const QString id = l.id;
-			const QString source = l.sourcePath;
-			connect(sub->addAction(text("Rundown.Sources.Reload")), &QAction::triggered, this,
-				[this, id, source, warn] {
-					QString error;
-					if (!controller_->reloadList(id, &error))
-						warn(source, error);
-				});
-			auto *header = sub->addAction(text("Lists.Header.Tip"));
-			header->setCheckable(true);
-			header->setChecked(l.header);
-			connect(header, &QAction::toggled, this, [this, id, source, warn](bool on) {
-				QString error;
-				if (!controller_->setListHeader(id, on, &error))
-					warn(source, error);
-			});
-			sub->addSeparator();
-			connect(sub->addAction(text("Rundown.Sources.Remove")), &QAction::triggered, this, [this, id] {
-				if (QMessageBox::question(this, text("Rundown.Title"),
-							  text("Rundown.Sources.Remove.Confirm")) == QMessageBox::Yes)
-					controller_->removeList(id);
-			});
-		}
-		all->setEnabled(any);
-		if (!any)
-			menu.addAction(text("Rundown.Sources.None"))->setEnabled(false);
-		menu.exec(reload->mapToGlobal(QPoint(0, reload->height())));
-	});
+	connect(sources_, &QPushButton::clicked, this, &RundownDialog::showSourcesMenu);
+
+	// ---- Rows and columns
 	connect(addRowButton, &QPushButton::clicked, this, &RundownDialog::addRow);
-	connect(removeRows, &QPushButton::clicked, this, [this] {
-		const auto ids = selectedItems();
-		if (ids.isEmpty() || !controller_)
-			return;
-		if (QMessageBox::question(this, text("Rundown.Title"),
-					  text("Rundown.RemoveRows.Confirm").arg(ids.size())) != QMessageBox::Yes)
-			return;
-		for (const auto &id : ids)
-			controller_->removeRundownItem(id);
+	connect(removeRows_, &QPushButton::clicked, this, [this] {
+		QStringList ids = checkedItems();
+		if (ids.isEmpty() && !itemAt(table_->currentRow()).isEmpty())
+			ids.append(itemAt(table_->currentRow()));
+		removeRows(ids);
 	});
-	connect(addColumn, &QPushButton::clicked, this, [this] {
+	connect(addColumnButton, &QPushButton::clicked, this, [this] {
 		bool ok = false;
-		const QString name = QInputDialog::getText(this, text("Lists.AddColumn"),
+		const QString name = QInputDialog::getText(this, text("Rundown.AddColumn.Tip"),
 							   text("Lists.RenameColumn.Label"), QLineEdit::Normal,
 							   QString(), &ok);
 		if (ok && controller_ && !controller_->addColumn(name))
 			QMessageBox::warning(this, text("Rundown.Title"), text("Rundown.Column.Refused"));
 	});
+	connect(removeColumn_, &QPushButton::clicked, this,
+		[this] { removeColumn(fields_.value(table_->currentColumn() - FirstField)); });
 	connect(close, &QPushButton::clicked, this, &QDialog::close);
 
-	// A cell written: a value of the row, a correction on a row from a source.
+	// ---- Selection: every row, none, a style or a theme for the selected ones
+	connect(selectAll_, &QPushButton::clicked, this, [this] {
+		for (int r = 0; r < table_->rowCount(); ++r)
+			checked_.insert(itemAt(r));
+		shown_.clear();
+		rebuild();
+	});
+	connect(selectNone_, &QPushButton::clicked, this, [this] {
+		checked_.clear();
+		shown_.clear();
+		rebuild();
+	});
+	connect(applyStyle_, &QComboBox::activated, this, [this](int index) {
+		const QString id = applyStyle_->itemData(index).toString();
+		const QStringList items = checkedItems();
+		applyStyle_->setCurrentIndex(0);
+		if (id.isEmpty() || !controller_)
+			return;
+		QTimer::singleShot(0, this, [this, id, items] {
+			for (const auto &item : items)
+				controller_->setItemTemplate(item, id);
+		});
+	});
+	connect(applyTheme_, &QComboBox::activated, this, [this](int index) {
+		if (index == 0 || !controller_)
+			return;
+		const QString id = applyTheme_->itemData(index).toString(); // Empty: the event's.
+		const QStringList items = checkedItems();
+		applyTheme_->setCurrentIndex(0);
+		QTimer::singleShot(0, this, [this, id, items] {
+			for (const auto &item : items)
+				controller_->setItemTheme(item, id);
+		});
+	});
+
+	// ---- Table
+	// A cell written: a value of the row, a correction on a row from a source; or a box ticked.
 	connect(table_, &QTableWidget::cellChanged, this, [this](int row, int column) {
-		if (updating_ || row == 0 || column < fixedColumns || !controller_)
+		if (updating_ || !controller_)
 			return;
 		const QString id = itemAt(row);
-		const QString field = fields_.value(column - fixedColumns);
+		if (column == CheckColumn) {
+			if (table_->item(row, column)->checkState() == Qt::Checked)
+				checked_.insert(id);
+			else
+				checked_.remove(id);
+			refreshSelection();
+			return;
+		}
+		if (column < FirstField)
+			return;
+		const QString field = fields_.value(column - FirstField);
 		const QString value = table_->item(row, column) ? table_->item(row, column)->text() : QString();
 		updating_ = true; // The table already shows it: no rebuild under the cursor.
 		controller_->setItemValue(id, field, value);
@@ -211,26 +249,21 @@ QHeaderView::section:vertical { padding: 0 6px; }
 	connect(table_->verticalHeader(), &QHeaderView::sectionMoved, this, [this](int, int from, int to) {
 		if (!controller_)
 			return;
-		// The first row (every row) stays first; the others are items, one row below their index.
-		if (from == 0 || to == 0) {
-			QTimer::singleShot(0, this, [this] {
-				shown_.clear();
-				rebuild();
-			});
-			return;
-		}
 		QTimer::singleShot(0, controller_, [c = controller_, from, to] {
 			if (c)
-				c->moveRundownItem(from - 1, to - 1);
+				c->moveRundownItem(from, to);
 		});
 	});
+	connect(table_, &QTableWidget::currentCellChanged, this, [this] { refreshSelection(); });
 	connect(table_, &QWidget::customContextMenuRequested, this, &RundownDialog::showCellMenu);
 	connect(table_->horizontalHeader(), &QWidget::customContextMenuRequested, this, &RundownDialog::showColumnMenu);
 	connect(controller, &OverlayController::projectEdited, this, [this] {
 		if (!updating_)
 			rebuild();
 	});
-	connect(controller, &OverlayController::stateChanged, this, &RundownDialog::refreshMarks);
+	connect(controller, &OverlayController::stateChanged, this, [this] {
+		status_->setText(controller_ && controller_->isReading() ? text("Import.Reading") : QString());
+	});
 	rebuild();
 }
 
@@ -240,18 +273,26 @@ QString RundownDialog::itemAt(int row) const
 	return header ? header->data(Qt::UserRole).toString() : QString();
 }
 
-QStringList RundownDialog::selectedItems() const
+QStringList RundownDialog::checkedItems() const
 {
-	QSet<int> rows;
-	for (const auto &index : table_->selectionModel()->selectedIndexes())
-		rows.insert(index.row());
-	if (rows.isEmpty() && table_->currentRow() > 0)
-		rows.insert(table_->currentRow());
+	// In the rundown's order.
 	QStringList ids;
-	for (int r : rows)
-		if (r > 0 && !itemAt(r).isEmpty())
-			ids.append(itemAt(r));
+	if (controller_)
+		for (const auto &it : controller_->project().rundown)
+			if (checked_.contains(it.id))
+				ids.append(it.id);
 	return ids;
+}
+
+void RundownDialog::refreshSelection()
+{
+	const int count = int(checkedItems().size());
+	applyStyle_->setEnabled(count > 0);
+	applyTheme_->setEnabled(count > 0);
+	selectNone_->setEnabled(count > 0);
+	selectAll_->setEnabled(table_->rowCount() > 0 && count < table_->rowCount());
+	removeRows_->setEnabled(count > 0 || !itemAt(table_->currentRow()).isEmpty());
+	removeColumn_->setEnabled(table_->currentColumn() >= FirstField);
 }
 
 void RundownDialog::rebuild()
@@ -260,29 +301,46 @@ void RundownDialog::rebuild()
 		return;
 	const Project &project = controller_->project();
 	const QByteArray now = signature(project);
-	if (now == shown_)
+	// Items gone are not selected any more.
+	QSet<QString> alive;
+	for (const auto &it : project.rundown)
+		alive.insert(it.id);
+	checked_ &= alive;
+	if (now == shown_) {
+		refreshSelection();
 		return;
+	}
 	shown_ = now;
 	const QString current = itemAt(table_->currentRow());
 	const int currentColumn = table_->currentColumn();
 	updating_ = true;
 	fields_ = project.rundownFields();
 	table_->setRowCount(0); // Also forgets the rows' dragged order: the project's is the order.
-	table_->setColumnCount(fixedColumns + int(fields_.size()));
-	table_->setRowCount(1 + int(project.rundown.size()));
-	QStringList titles{text("Rundown.Style"), text("Rundown.Theme")};
+	table_->setColumnCount(FirstField + int(fields_.size()));
+	table_->setRowCount(int(project.rundown.size()));
+	QStringList titles{QString(), text("Rundown.Style"), text("Rundown.Theme")};
 	for (const auto &f : fields_)
 		titles.append(fieldTitle(f));
 	table_->setHorizontalHeaderLabels(titles);
+	table_->horizontalHeaderItem(CheckColumn)->setToolTip(text("Rundown.Check.Tip"));
 	for (int c = 0; c < fields_.size(); ++c)
-		table_->horizontalHeaderItem(fixedColumns + c)->setToolTip(QStringLiteral("{%1}").arg(fields_[c]));
+		table_->horizontalHeaderItem(FirstField + c)->setToolTip(QStringLiteral("{%1}").arg(fields_[c]));
 
-	auto combo = [](const QString &first, const QString &firstData) {
+	// The selection's lists follow the styles and themes there are.
+	applyStyle_->clear();
+	applyStyle_->addItem(text("Rundown.ApplyStyle"), QString());
+	for (const auto &t : project.templates)
+		applyStyle_->addItem(t.name, t.id);
+	applyTheme_->clear();
+	applyTheme_->addItem(text("Rundown.ApplyTheme"), QString());
+	applyTheme_->addItem(text("Rundown.EventTheme"), QString());
+	for (const auto &t : project.themes)
+		applyTheme_->addItem(t.name, t.id);
+
+	auto combo = [] {
 		auto *box = new QComboBox;
 		box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 		box->setMinimumContentsLength(8);
-		if (!first.isNull())
-			box->addItem(first, firstData);
 		return box;
 	};
 	// A change from a combo: applied after its signal, as the rebuild replaces the combo.
@@ -293,61 +351,34 @@ void RundownDialog::rebuild()
 		});
 	};
 
-	// The first row: a style or a theme for every row.
-	auto *all = new QTableWidgetItem(text("Rundown.All"));
-	all->setToolTip(text("Rundown.All.Tip"));
-	table_->setVerticalHeaderItem(0, all);
-	auto *allStyles = combo(text("Rundown.All.Style"), QString());
-	for (const auto &t : project.templates)
-		allStyles->addItem(t.name, t.id);
-	allStyles->setToolTip(text("Rundown.All.Style.Tip"));
-	table_->setCellWidget(0, 0, allStyles);
-	connect(allStyles, &QComboBox::activated, this, [this, allStyles, later](int index) {
-		const QString id = allStyles->itemData(index).toString();
-		if (!id.isEmpty())
-			later([this, id] { controller_->setAllTemplates(id); });
-	});
-	auto *eventTheme = combo(QString(), QString());
-	for (const auto &t : project.themes)
-		eventTheme->addItem(t.name, t.id);
-	eventTheme->setCurrentIndex(eventTheme->findData(project.activeThemeId));
-	eventTheme->setToolTip(text("Rundown.All.Theme.Tip"));
-	table_->setCellWidget(0, 1, eventTheme);
-	connect(eventTheme, &QComboBox::activated, this, [this, eventTheme, later](int index) {
-		const QString id = eventTheme->itemData(index).toString();
-		later([this, id] { controller_->setEventTheme(id); });
-	});
-	for (int c = fixedColumns; c < table_->columnCount(); ++c) {
-		auto *cell = new QTableWidgetItem;
-		cell->setFlags(Qt::NoItemFlags);
-		cell->setBackground(QColor(0x23, 0x24, 0x2B));
-		table_->setItem(0, c, cell);
-	}
-
-	// One row per item.
 	const QColor unused(0x16, 0x17, 0x1C);
-	for (int r = 0; r < project.rundown.size(); ++r) {
-		const auto &it = project.rundown[r];
-		const int row = r + 1;
-		auto *number = new QTableWidgetItem(QString::number(row));
-		number->setData(Qt::UserRole, it.id);
+	for (int row = 0; row < project.rundown.size(); ++row) {
+		const auto &it = project.rundown[row];
+		const QString id = it.id;
+		auto *number = new QTableWidgetItem(QString::number(row + 1));
+		number->setData(Qt::UserRole, id);
 		table_->setVerticalHeaderItem(row, number);
 
-		auto *style = combo(QString(), QString());
+		auto *check = new QTableWidgetItem;
+		check->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
+		check->setCheckState(checked_.contains(id) ? Qt::Checked : Qt::Unchecked);
+		table_->setItem(row, CheckColumn, check);
+
+		auto *style = combo();
 		for (const auto &t : project.templates)
 			style->addItem(t.name, t.id);
 		style->setCurrentIndex(style->findData(it.templateId));
-		table_->setCellWidget(row, 0, style);
-		const QString id = it.id;
+		table_->setCellWidget(row, StyleColumn, style);
 		connect(style, &QComboBox::activated, this, [this, style, id, later](int index) {
 			const QString tpl = style->itemData(index).toString();
 			later([this, id, tpl] { controller_->setItemTemplate(id, tpl); });
 		});
-		auto *theme = combo(text("Rundown.EventTheme"), QString());
+		auto *theme = combo();
+		theme->addItem(text("Rundown.EventTheme"), QString());
 		for (const auto &t : project.themes)
 			theme->addItem(t.name, t.id);
 		theme->setCurrentIndex(qMax(0, theme->findData(it.themeId)));
-		table_->setCellWidget(row, 1, theme);
+		table_->setCellWidget(row, ThemeColumn, theme);
 		connect(theme, &QComboBox::activated, this, [this, theme, id, later](int index) {
 			const QString themeId = theme->itemData(index).toString();
 			later([this, id, themeId] { controller_->setItemTheme(id, themeId); });
@@ -374,51 +405,68 @@ void RundownDialog::rebuild()
 				cell->setForeground(look::pending);
 				cell->setToolTip(text("Rundown.Corrected.Tip").arg(source.value(f)));
 			}
-			table_->setItem(row, fixedColumns + c, cell);
+			table_->setItem(row, FirstField + c, cell);
 		}
 	}
+	table_->setColumnWidth(CheckColumn, 32);
+	table_->resizeColumnToContents(StyleColumn);
+	table_->resizeColumnToContents(ThemeColumn);
 	// Style and theme wide enough for their names ("Tema dell'evento").
-	table_->resizeColumnToContents(0);
-	table_->resizeColumnToContents(1);
-	table_->setColumnWidth(0, qMax(table_->columnWidth(0), 150));
-	table_->setColumnWidth(1, qMax(table_->columnWidth(1), 160));
-	for (int c = fixedColumns; c < table_->columnCount(); ++c)
+	table_->setColumnWidth(StyleColumn, qMax(table_->columnWidth(StyleColumn), 150));
+	table_->setColumnWidth(ThemeColumn, qMax(table_->columnWidth(ThemeColumn), 160));
+	for (int c = FirstField; c < table_->columnCount(); ++c)
 		table_->setColumnWidth(c, qMax(120, qMin(260, table_->columnWidth(c))));
 	updating_ = false;
-	refreshMarks();
 	if (!current.isEmpty())
-		for (int r = 1; r < table_->rowCount(); ++r)
+		for (int r = 0; r < table_->rowCount(); ++r)
 			if (itemAt(r) == current)
 				table_->setCurrentCell(r, qMax(0, currentColumn));
+	refreshSelection();
 }
 
-void RundownDialog::refreshMarks()
+void RundownDialog::removeRows(const QStringList &ids)
 {
-	if (!controller_)
+	if (ids.isEmpty() || !controller_)
 		return;
-	const auto &channel = controller_->channel();
-	// The row numbers say what is on air (red) and what is ready (orange), as the panel does.
-	for (int r = 1; r < table_->rowCount(); ++r) {
-		auto *number = table_->verticalHeaderItem(r);
-		if (!number)
-			continue;
-		const QString id = number->data(Qt::UserRole).toString();
-		const bool onAir = channel.isOnAir() && id == channel.onAirItem();
-		const bool ready = channel.hasReady() && id == channel.readyItem();
-		number->setText((onAir   ? QStringLiteral("● ")
-				 : ready ? QStringLiteral("○ ")
-					 : QString()) +
-				QString::number(r));
-		number->setForeground(onAir ? look::onAir : ready ? look::pending : look::muted);
+	// Always asked first: rows taken out lose their own values and corrections.
+	QString question = text("Rundown.RemoveRows.Confirm").arg(ids.size());
+	if (ids.size() == 1)
+		if (const auto *it = controller_->project().item(ids.first()))
+			question = text("Rundown.RemoveRow.Confirm").arg(controller_->project().titleOf(*it));
+	if (QMessageBox::question(this, text("Rundown.Title"), question) != QMessageBox::Yes)
+		return;
+	for (const auto &id : ids) {
+		checked_.remove(id);
+		controller_->removeRundownItem(id);
 	}
-	status_->setText(controller_->isReading() ? text("Import.Reading") : QString());
+}
+
+void RundownDialog::removeColumn(const QString &field)
+{
+	if (field.isEmpty() || !controller_)
+		return;
+	const auto &project = controller_->project();
+	// A field a style uses stays: the style would show an empty space. Say which styles.
+	QStringList styles;
+	for (const auto &t : project.templates)
+		if (t.fields().contains(field))
+			styles.append(t.name);
+	if (!styles.isEmpty()) {
+		QMessageBox::information(
+			this, text("Rundown.Title"),
+			text("Rundown.Column.InUse").arg(fieldTitle(field), styles.join(QStringLiteral(", "))));
+		return;
+	}
+	if (QMessageBox::question(this, text("Rundown.Title"),
+				  text("Rundown.RemoveColumn.Confirm").arg(fieldTitle(field))) == QMessageBox::Yes)
+		controller_->removeColumn(field);
 }
 
 void RundownDialog::focusItem(const QString &itemId)
 {
-	for (int r = 1; r < table_->rowCount(); ++r)
+	for (int r = 0; r < table_->rowCount(); ++r)
 		if (itemAt(r) == itemId) {
-			table_->setCurrentCell(r, table_->columnCount() > fixedColumns ? fixedColumns : 0);
+			table_->setCurrentCell(r, table_->columnCount() > FirstField ? FirstField : StyleColumn);
 			table_->scrollToItem(table_->item(r, table_->currentColumn()));
 			return;
 		}
@@ -445,8 +493,8 @@ void RundownDialog::addRow()
 	controller_->addRundownItem(item, at);
 	rebuild();
 	focusItem(item.id);
-	if (table_->columnCount() > fixedColumns)
-		table_->editItem(table_->item(table_->currentRow(), fixedColumns));
+	if (table_->columnCount() > FirstField)
+		table_->editItem(table_->item(table_->currentRow(), FirstField));
 }
 
 void RundownDialog::showCellMenu(const QPoint &at)
@@ -457,11 +505,11 @@ void RundownDialog::showCellMenu(const QPoint &at)
 	const int row = index.row();
 	const QString id = itemAt(row);
 	QMenu menu(this);
-	if (row > 0 && !id.isEmpty()) {
+	if (!id.isEmpty()) {
 		const auto &project = controller_->project();
 		const auto *it = project.item(id);
-		const QString field = index.column() >= fixedColumns ? fields_.value(index.column() - fixedColumns)
-								     : QString();
+		const QString field = index.column() >= FirstField ? fields_.value(index.column() - FirstField)
+								   : QString();
 		const bool linked = it && project.list(it->listId) && project.list(it->listId)->row(it->rowId);
 		if (it && linked && it->values.contains(field)) {
 			const QString source = project.sourceValuesFor(*it).value(field);
@@ -470,16 +518,16 @@ void RundownDialog::showCellMenu(const QPoint &at)
 			menu.addSeparator();
 		}
 		connect(menu.addAction(text("Rundown.InsertRow")), &QAction::triggered, this, [this, row] {
-			table_->setCurrentCell(row, table_->currentColumn());
+			table_->setCurrentCell(row, qMax(0, table_->currentColumn()));
 			addRow();
 		});
 		connect(menu.addAction(text("Rundown.Duplicate")), &QAction::triggered, this,
 			[this, id] { controller_->duplicateRundownItem(id); });
 		menu.addSeparator();
-		connect(menu.addAction(text("Rundown.Remove")), &QAction::triggered, this,
-			[this, id] { controller_->removeRundownItem(id); });
+		connect(menu.addAction(text("Rundown.Remove") + QStringLiteral("…")), &QAction::triggered, this,
+			[this, id] { removeRows({id}); });
 	} else {
-		connect(menu.addAction(text("Lists.AddRow")), &QAction::triggered, this, &RundownDialog::addRow);
+		connect(menu.addAction(text("Rundown.AddRow.Tip")), &QAction::triggered, this, &RundownDialog::addRow);
 	}
 	menu.exec(table_->viewport()->mapToGlobal(at));
 }
@@ -490,7 +538,7 @@ void RundownDialog::showColumnMenu(const QPoint &at)
 		return;
 	const int column = table_->horizontalHeader()->logicalIndexAt(at);
 	QMenu menu(this);
-	const QString field = column >= fixedColumns ? fields_.value(column - fixedColumns) : QString();
+	const QString field = column >= FirstField ? fields_.value(column - FirstField) : QString();
 	if (!field.isEmpty()) {
 		connect(menu.addAction(text("Lists.RenameColumn") + QStringLiteral("…")), &QAction::triggered, this,
 			[this, field] {
@@ -502,24 +550,73 @@ void RundownDialog::showColumnMenu(const QPoint &at)
 					QMessageBox::warning(this, text("Rundown.Title"),
 							     text("Rundown.Column.Refused"));
 			});
-		auto *remove = menu.addAction(text("Lists.RemoveColumn"));
-		// A field a style uses stays: removing it would leave a hole in that style.
-		const bool inUse = controller_->project().fieldInUse(field);
-		remove->setEnabled(!inUse);
-		if (inUse)
-			remove->setText(text("Rundown.Column.InUse"));
-		connect(remove, &QAction::triggered, this, [this, field] { controller_->removeColumn(field); });
+		connect(menu.addAction(text("Rundown.RemoveColumn.Tip") + QStringLiteral("…")), &QAction::triggered,
+			this, [this, field] { removeColumn(field); });
 		menu.addSeparator();
 	}
-	connect(menu.addAction(text("Lists.AddColumn")), &QAction::triggered, this, [this] {
+	connect(menu.addAction(text("Rundown.AddColumn.Tip") + QStringLiteral("…")), &QAction::triggered, this, [this] {
 		bool ok = false;
-		const QString name = QInputDialog::getText(this, text("Lists.AddColumn"),
+		const QString name = QInputDialog::getText(this, text("Rundown.AddColumn.Tip"),
 							   text("Lists.RenameColumn.Label"), QLineEdit::Normal,
 							   QString(), &ok);
 		if (ok && !controller_->addColumn(name))
 			QMessageBox::warning(this, text("Rundown.Title"), text("Rundown.Column.Refused"));
 	});
 	menu.exec(table_->horizontalHeader()->mapToGlobal(at));
+}
+
+void RundownDialog::showSourcesMenu()
+{
+	if (!controller_)
+		return;
+	// The files and sheets the rows come from: read again, header or not, or taken away.
+	QMenu menu(this);
+	menu.setToolTipsVisible(true);
+	auto warn = [this](const QString &source, const QString &error) {
+		QMessageBox::warning(this, text("Rundown.Title"), text("Import.Failed").arg(source, error));
+	};
+	auto *all = menu.addAction(text("Rundown.Sources.ReloadAll"));
+	connect(all, &QAction::triggered, this, [this, warn] {
+		QString error;
+		if (!controller_->reloadAll(&error))
+			warn(QString(), error);
+	});
+	menu.addSeparator();
+	bool any = false;
+	for (const auto &l : controller_->project().lists) {
+		if (l.sourcePath.isEmpty())
+			continue;
+		any = true;
+		auto *sub = menu.addMenu(l.name);
+		sub->menuAction()->setToolTip(l.sourcePath);
+		const QString id = l.id;
+		const QString source = l.sourcePath;
+		connect(sub->addAction(text("Rundown.Sources.Reload")), &QAction::triggered, this,
+			[this, id, source, warn] {
+				QString error;
+				if (!controller_->reloadList(id, &error))
+					warn(source, error);
+			});
+		auto *header = sub->addAction(text("Lists.Header.Tip"));
+		header->setCheckable(true);
+		header->setChecked(l.header);
+		connect(header, &QAction::toggled, this, [this, id, source, warn](bool on) {
+			QString error;
+			if (!controller_->setListHeader(id, on, &error))
+				warn(source, error);
+		});
+		sub->addSeparator();
+		connect(sub->addAction(text("Rundown.Sources.Remove") + QStringLiteral("…")), &QAction::triggered, this,
+			[this, id] {
+				if (QMessageBox::question(this, text("Rundown.Title"),
+							  text("Rundown.Sources.Remove.Confirm")) == QMessageBox::Yes)
+					controller_->removeList(id);
+			});
+	}
+	all->setEnabled(any);
+	if (!any)
+		menu.addAction(text("Rundown.Sources.None"))->setEnabled(false);
+	menu.exec(sources_->mapToGlobal(QPoint(0, sources_->height())));
 }
 
 void RundownDialog::importFile()

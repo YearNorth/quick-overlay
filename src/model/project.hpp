@@ -199,6 +199,10 @@ struct Project {
 	// Without a theme: the event's.
 	QString resolveColor(const QString &color, const Theme *theme = nullptr) const;
 	FontSpec resolveFont(const Layer &layer, const Theme *theme = nullptr) const;
+	// Everything that decides how an item looks on air (its template's layers, steps and time, its
+	// theme, its values): equal signatures, the same picture. TAKE on the title on air updates it
+	// only when this changed.
+	QByteArray renderSignature(const RundownItem &item) const;
 	// How long each step of an item stays on air: its template's; 0 = by hand.
 	int autoOutFor(const RundownItem &item) const;
 

@@ -119,12 +119,20 @@ void OverlayController::take()
 	// TAKE on the title on air: it is updated to how it is now (look, theme, data, steps), at the
 	// step it shows, without starting again.
 	if (!channel_.hasReady() && !selectedId().isEmpty() && selectedId() == channel_.onAirItem()) {
-		apply(channel_.refresh(cueFor(project_.rundown[selected_]), now()), "update");
+		if (!canUpdate())
+			return; // Nothing changed: no transition to make.
+		const auto &item = project_.rundown[selected_];
+		apply(channel_.refresh(cueFor(item), now()), "update");
+		onAirSignature_ = project_.renderSignature(item);
+		Q_EMIT stateChanged();
 		return;
 	}
+	const QString readyId = channel_.readyItem();
 	const Actions actions = channel_.take(now());
 	if (actions.isEmpty())
 		return;
+	if (const auto *item = project_.item(readyId))
+		onAirSignature_ = project_.renderSignature(*item);
 	apply(actions, "take");
 	// On to the next item, ready for the next TAKE. At the end of the rundown the selection stays
 	// on the title on air, and nothing is ready.
@@ -579,24 +587,12 @@ void OverlayController::setItemTheme(const QString &itemId, const QString &theme
 		}
 }
 
-void OverlayController::setAllTemplates(const QString &templateId)
+bool OverlayController::canUpdate() const
 {
-	if (!project_.findTemplate(templateId))
-		return;
-	for (auto &it : project_.rundown)
-		it.templateId = templateId;
-	edited();
-}
-
-void OverlayController::setEventTheme(const QString &themeId)
-{
-	if (!project_.theme(themeId))
-		return;
-	// The event's theme for every row: the rows with a theme of their own follow it too.
-	project_.activeThemeId = themeId;
-	for (auto &it : project_.rundown)
-		it.themeId.clear();
-	edited();
+	if (!channel_.isOnAir())
+		return false;
+	const auto *item = project_.item(channel_.onAirItem());
+	return item && project_.renderSignature(*item) != onAirSignature_;
 }
 
 bool OverlayController::addColumn(const QString &name)
