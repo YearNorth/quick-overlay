@@ -89,10 +89,15 @@ public:
 	void addRundownItem(const RundownItem &item, int at = -1); // -1: after the selection.
 	void editRundownItem(const RundownItem &item);
 	// The rundown as a table (the Scaletta window): a cell (a correction over the source, kept
-	// when it is read again), a row's style and theme, columns.
-	void setItemValue(const QString &itemId, const QString &field, const QString &value);
-	void setItemTemplate(const QString &itemId, const QString &templateId);
-	void setItemTheme(const QString &itemId, const QString &themeId);
+	// when it is read again), rows' style and theme, columns.
+	// Several rows at once (the selected ones), as one change.
+	void setItemsValue(const QStringList &itemIds, const QString &field, const QString &value);
+	void setItemsTemplate(const QStringList &itemIds, const QString &templateId);
+	void setItemsTheme(const QStringList &itemIds, const QString &themeId);
+	void setItemValue(const QString &itemId, const QString &field, const QString &value)
+	{
+		setItemsValue({itemId}, field, value);
+	}
 	bool addColumn(const QString &name);
 	bool renameColumn(const QString &from, const QString &to);
 	bool removeColumn(const QString &field);

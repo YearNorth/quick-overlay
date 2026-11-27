@@ -7,6 +7,7 @@
 
 #include <obs-module.h>
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDropEvent>
 #include <QFile>
@@ -18,7 +19,11 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
+#include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -70,6 +75,113 @@ protected:
 		event->accept();
 		if (event->source() == this && from >= 0 && to >= 0 && to < rowCount() && from != to && moved)
 			moved(from, to);
+	}
+};
+
+// A selection box, drawn the same in the cells and in the column's title: empty, a filled square
+// (some rows, in the title), a check mark (selected; every row, in the title).
+void paintCheck(QPainter *p, const QRect &area, Qt::CheckState state)
+{
+	const qreal side = 14;
+	const QRectF box(area.center().x() - side / 2 + 1, area.center().y() - side / 2 + 1, side, side);
+	p->save();
+	p->setRenderHint(QPainter::Antialiasing);
+	if (state == Qt::Checked) {
+		p->setPen(Qt::NoPen);
+		p->setBrush(look::accent);
+		p->drawRoundedRect(box, 3, 3);
+		QPainterPath mark;
+		mark.moveTo(box.left() + side * 0.24, box.top() + side * 0.52);
+		mark.lineTo(box.left() + side * 0.43, box.top() + side * 0.71);
+		mark.lineTo(box.left() + side * 0.77, box.top() + side * 0.31);
+		p->setPen(QPen(Qt::white, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p->setBrush(Qt::NoBrush);
+		p->drawPath(mark);
+	} else {
+		p->setPen(QPen(look::muted, 1.2));
+		p->setBrush(look::surfaceHigh);
+		p->drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+		if (state == Qt::PartiallyChecked) {
+			p->setPen(Qt::NoPen);
+			p->setBrush(look::accent);
+			p->drawRoundedRect(box.adjusted(3.5, 3.5, -3.5, -3.5), 1.5, 1.5);
+		}
+	}
+	p->restore();
+}
+
+// The selection column's cells: the box above, ticked with a click anywhere in the cell.
+class CheckDelegate final : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+
+	void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+	{
+		QStyleOptionViewItem opt(option);
+		initStyleOption(&opt, index);
+		opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
+		opt.text.clear();
+		const QWidget *w = option.widget;
+		(w ? w->style() : QApplication::style())->drawControl(QStyle::CE_ItemViewItem, &opt, p, w);
+		paintCheck(p, option.rect, Qt::CheckState(index.data(Qt::CheckStateRole).toInt()));
+	}
+
+protected:
+	bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &,
+			 const QModelIndex &index) override
+	{
+		if (!(index.flags() & Qt::ItemIsUserCheckable))
+			return false;
+		bool toggle = false;
+		if (event->type() == QEvent::MouseButtonRelease)
+			toggle = static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton;
+		else if (event->type() == QEvent::KeyPress)
+			toggle = static_cast<QKeyEvent *>(event)->key() == Qt::Key_Space;
+		else if (event->type() == QEvent::MouseButtonDblClick)
+			return true;
+		if (!toggle)
+			return false;
+		const auto state = Qt::CheckState(index.data(Qt::CheckStateRole).toInt());
+		return model->setData(index, state == Qt::Checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
+	}
+};
+
+// The column titles, with the selection's box over the selection column: a click selects every
+// row, or none when every row is selected.
+class CheckHeader final : public QHeaderView {
+public:
+	CheckHeader() : QHeaderView(Qt::Horizontal) {}
+	std::function<Qt::CheckState()> state;
+	std::function<void()> clicked;
+
+protected:
+	void paintSection(QPainter *p, const QRect &rect, int logicalIndex) const override
+	{
+		p->save();
+		QHeaderView::paintSection(p, rect, logicalIndex);
+		p->restore();
+		if (logicalIndex == CheckColumn && state)
+			paintCheck(p, rect, state());
+	}
+	void mousePressEvent(QMouseEvent *event) override
+	{
+		// Not the column's selection, as a title would: the rows' selection.
+		if (event->button() == Qt::LeftButton && logicalIndexAt(event->position().toPoint()) == CheckColumn) {
+			if (clicked)
+				clicked();
+			return;
+		}
+		QHeaderView::mousePressEvent(event);
+	}
+	void mouseDoubleClickEvent(QMouseEvent *event) override
+	{
+		// Two quick clicks are two clicks: all, then none.
+		if (event->button() == Qt::LeftButton && logicalIndexAt(event->position().toPoint()) == CheckColumn) {
+			if (clicked)
+				clicked();
+			return;
+		}
+		QHeaderView::mouseDoubleClickEvent(event);
 	}
 };
 
@@ -129,19 +241,6 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 		look::iconButton(look::icon::columnRemove, text("Rundown.RemoveColumn.Tip"), QStringLiteral("-"));
 	status_ = new QLabel;
 	status_->setObjectName("muted");
-	auto *selectionLabel = new QLabel(text("Rundown.Selection"));
-	selectionLabel->setObjectName("toolbarLabel");
-	selectAll_ = new QPushButton(text("Rundown.SelectAll"));
-	selectNone_ = new QPushButton(text("Rundown.SelectNone"));
-	applyStyle_ = new QComboBox;
-	applyStyle_->setToolTip(text("Rundown.ApplyStyle.Tip"));
-	applyTheme_ = new QComboBox;
-	applyTheme_->setToolTip(text("Rundown.ApplyTheme.Tip"));
-	for (auto *box : {applyStyle_, applyTheme_}) {
-		box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-		box->setMinimumContentsLength(10);
-	}
-
 	auto *top = new QHBoxLayout;
 	top->setSpacing(6);
 	for (QWidget *w : std::initializer_list<QWidget *>{import_, sources_, separator(), addRowButton, removeRows_,
@@ -150,13 +249,33 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 	top->addSpacing(8);
 	top->addWidget(status_);
 	top->addStretch(1);
-	for (QWidget *w :
-	     std::initializer_list<QWidget *>{selectionLabel, selectAll_, selectNone_, applyStyle_, applyTheme_})
-		top->addWidget(w);
 
 	// ---- Table
 	auto *table = new RundownTable;
 	table_ = table;
+	auto *header = new CheckHeader;
+	table_->setHorizontalHeader(header);
+	header->state = [this] {
+		const int count = int(checkedItems().size());
+		if (count == 0)
+			return Qt::Unchecked;
+		return count >= table_->rowCount() ? Qt::Checked : Qt::PartiallyChecked;
+	};
+	// Every row, or none when they all are.
+	header->clicked = [this] {
+		const bool all = table_->rowCount() > 0 && checkedItems().size() >= table_->rowCount();
+		checked_.clear();
+		updating_ = true;
+		for (int r = 0; r < table_->rowCount(); ++r) {
+			if (!all)
+				checked_.insert(itemAt(r));
+			if (auto *check = table_->item(r, CheckColumn))
+				check->setCheckState(all ? Qt::Unchecked : Qt::Checked);
+		}
+		updating_ = false;
+		refreshSelection();
+	};
+	table_->setItemDelegateForColumn(CheckColumn, new CheckDelegate(table_));
 	table_->verticalHeader()->hide();
 	table_->setDragEnabled(true);
 	table_->setDragDropMode(QAbstractItemView::InternalMove);
@@ -224,41 +343,6 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 		[this] { removeColumn(fields_.value(table_->currentColumn() - FirstField)); });
 	connect(close, &QPushButton::clicked, this, &QDialog::close);
 
-	// ---- Selection: every row, none, a style or a theme for the selected ones
-	connect(selectAll_, &QPushButton::clicked, this, [this] {
-		for (int r = 0; r < table_->rowCount(); ++r)
-			checked_.insert(itemAt(r));
-		shown_.clear();
-		rebuild();
-	});
-	connect(selectNone_, &QPushButton::clicked, this, [this] {
-		checked_.clear();
-		shown_.clear();
-		rebuild();
-	});
-	connect(applyStyle_, &QComboBox::activated, this, [this](int index) {
-		const QString id = applyStyle_->itemData(index).toString();
-		const QStringList items = checkedItems();
-		applyStyle_->setCurrentIndex(0);
-		if (id.isEmpty() || !controller_)
-			return;
-		QTimer::singleShot(0, this, [this, id, items] {
-			for (const auto &item : items)
-				controller_->setItemTemplate(item, id);
-		});
-	});
-	connect(applyTheme_, &QComboBox::activated, this, [this](int index) {
-		if (index == 0 || !controller_)
-			return;
-		const QString id = applyTheme_->itemData(index).toString();
-		const QStringList items = checkedItems();
-		applyTheme_->setCurrentIndex(0);
-		QTimer::singleShot(0, this, [this, id, items] {
-			for (const auto &item : items)
-				controller_->setItemTheme(item, id);
-		});
-	});
-
 	// ---- Table
 	// A cell written: a value of the row, a correction on a row from a source; or a box ticked.
 	connect(table_, &QTableWidget::cellChanged, this, [this](int row, int column) {
@@ -278,7 +362,7 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 		const QString field = fields_.value(column - FirstField);
 		const QString value = table_->item(row, column) ? table_->item(row, column)->text() : QString();
 		updating_ = true; // The table already shows it: no rebuild under the cursor.
-		controller_->setItemValue(id, field, value);
+		controller_->setItemsValue(targetsFor(id), field, value); // The selection's rows too.
 		updating_ = false;
 		shown_.clear();
 		QTimer::singleShot(0, this, &RundownDialog::rebuild); // Its correction mark, after the edit.
@@ -313,13 +397,15 @@ QStringList RundownDialog::checkedItems() const
 	return ids;
 }
 
+QStringList RundownDialog::targetsFor(const QString &itemId) const
+{
+	return checked_.contains(itemId) ? checkedItems() : QStringList{itemId};
+}
+
 void RundownDialog::refreshSelection()
 {
 	const int count = int(checkedItems().size());
-	applyStyle_->setEnabled(count > 0);
-	applyTheme_->setEnabled(count > 0);
-	selectNone_->setEnabled(count > 0);
-	selectAll_->setEnabled(table_->rowCount() > 0 && count < table_->rowCount());
+	table_->horizontalHeader()->viewport()->update(); // The selection's box.
 	removeRows_->setEnabled(count > 0 || !itemAt(table_->currentRow()).isEmpty());
 	removeColumn_->setEnabled(table_->currentColumn() >= FirstField);
 }
@@ -354,16 +440,6 @@ void RundownDialog::rebuild()
 	table_->horizontalHeaderItem(CheckColumn)->setToolTip(text("Rundown.Check.Tip"));
 	for (int c = 0; c < fields_.size(); ++c)
 		table_->horizontalHeaderItem(FirstField + c)->setToolTip(QStringLiteral("{%1}").arg(fields_[c]));
-
-	// The selection's lists follow the styles and themes there are.
-	applyStyle_->clear();
-	applyStyle_->addItem(text("Rundown.ApplyStyle"), QString());
-	for (const auto &t : project.templates)
-		applyStyle_->addItem(t.name, t.id);
-	applyTheme_->clear();
-	applyTheme_->addItem(text("Rundown.ApplyTheme"), QString());
-	for (const auto &t : project.themes)
-		applyTheme_->addItem(t.name, t.id);
 
 	auto combo = [] {
 		auto *box = new QComboBox;
@@ -404,7 +480,8 @@ void RundownDialog::rebuild()
 		table_->setCellWidget(row, StyleColumn, style);
 		connect(style, &QComboBox::activated, this, [this, style, id, later](int index) {
 			const QString tpl = style->itemData(index).toString();
-			later([this, id, tpl] { controller_->setItemTemplate(id, tpl); });
+			const QStringList ids = targetsFor(id); // A selected row: every selected row.
+			later([this, ids, tpl] { controller_->setItemsTemplate(ids, tpl); });
 		});
 		auto *theme = combo();
 		for (const auto &t : project.themes)
@@ -415,7 +492,8 @@ void RundownDialog::rebuild()
 		table_->setCellWidget(row, ThemeColumn, theme);
 		connect(theme, &QComboBox::activated, this, [this, theme, id, later](int index) {
 			const QString themeId = theme->itemData(index).toString();
-			later([this, id, themeId] { controller_->setItemTheme(id, themeId); });
+			const QStringList ids = targetsFor(id);
+			later([this, ids, themeId] { controller_->setItemsTheme(ids, themeId); });
 		});
 
 		const auto *tpl = project.findTemplate(it.templateId);

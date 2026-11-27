@@ -562,32 +562,41 @@ void OverlayController::addRundownItem(const RundownItem &item, int at)
 	edited();
 }
 
-void OverlayController::setItemValue(const QString &itemId, const QString &field, const QString &value)
+void OverlayController::setItemsValue(const QStringList &itemIds, const QString &field, const QString &value)
 {
-	if (project_.setItemValue(itemId, field, value))
+	bool changed = false;
+	for (const auto &id : itemIds)
+		changed = project_.setItemValue(id, field, value) || changed;
+	if (changed)
 		edited();
 }
 
-void OverlayController::setItemTemplate(const QString &itemId, const QString &templateId)
+void OverlayController::setItemsTemplate(const QStringList &itemIds, const QString &templateId)
 {
 	if (!project_.findTemplate(templateId))
 		return;
+	bool changed = false;
 	for (auto &it : project_.rundown)
-		if (it.id == itemId && it.templateId != templateId) {
+		if (itemIds.contains(it.id) && it.templateId != templateId) {
 			it.templateId = templateId;
-			edited();
+			changed = true;
 		}
+	if (changed)
+		edited();
 }
 
-void OverlayController::setItemTheme(const QString &itemId, const QString &themeId)
+void OverlayController::setItemsTheme(const QStringList &itemIds, const QString &themeId)
 {
+	if (!project_.theme(themeId))
+		return;
+	bool changed = false;
 	for (auto &it : project_.rundown)
-		if (it.id == itemId && it.themeId != themeId) {
-			if (!project_.theme(themeId))
-				return;
+		if (itemIds.contains(it.id) && it.themeId != themeId) {
 			it.themeId = themeId;
-			edited();
+			changed = true;
 		}
+	if (changed)
+		edited();
 }
 
 bool OverlayController::canUpdate() const

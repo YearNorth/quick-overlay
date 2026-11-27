@@ -4,8 +4,10 @@
 // it, its style (template) and theme in drop-down lists, then one column per field.
 //
 // The toolbar, as the panel's, with icons: rows come from a file or a link (Importa) and are read
-// again (Fonti); rows and columns are added and removed (with a confirmation); the selected rows
-// get a style or a theme at once (Seleziona tutte, Deseleziona, Stile, Tema).
+// again (Fonti); rows and columns are added and removed (with a confirmation).
+//
+// Rows are selected with their box; the box in the column's title selects every row, or none when
+// they all are. A style, a theme or a text given to a selected row goes to every selected row.
 //
 // Rows are dragged by their number to reorder; cells are edited in place. On a row read from a
 // file or a sheet, an edited cell is a correction: marked, kept when the source is read again, and
@@ -18,7 +20,6 @@
 #include <QPointer>
 #include <QSet>
 
-class QComboBox;
 class QLabel;
 class QPushButton;
 class QTableWidget;
@@ -39,9 +40,10 @@ public:
 
 private:
 	void rebuild();
-	void refreshSelection(); // The selection's buttons and lists, enabled or not.
+	void refreshSelection(); // The buttons that act on the selection, and its box.
 	QString itemAt(int row) const;
 	QStringList checkedItems() const;
+	QStringList targetsFor(const QString &itemId) const; // The selection when the row is in it.
 	void removeRows(const QStringList &ids);
 	void removeColumn(const QString &field);
 	void showCellMenu(const QPoint &at);
@@ -56,10 +58,6 @@ private:
 	QPushButton *sources_ = nullptr;
 	QPushButton *removeRows_ = nullptr;
 	QPushButton *removeColumn_ = nullptr;
-	QPushButton *selectAll_ = nullptr;
-	QPushButton *selectNone_ = nullptr;
-	QComboBox *applyStyle_ = nullptr;
-	QComboBox *applyTheme_ = nullptr;
 	QLabel *status_ = nullptr;
 	QStringList fields_;    // The data columns, in order, as built.
 	QSet<QString> checked_; // Selected items, kept through rebuilds.

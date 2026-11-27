@@ -110,7 +110,6 @@ private:
 	QAbstractButton *italic_ = nullptr;
 	QSpinBox *radius_ = nullptr;
 	QSpinBox *opacity_ = nullptr;
-	QLabel *radiusLabel_ = nullptr;
 	QFormLayout *layerForm_ = nullptr; // Its rows follow the chosen layer's kind.
 	QWidget *imageRow_ = nullptr;
 	QLineEdit *imagePath_ = nullptr;

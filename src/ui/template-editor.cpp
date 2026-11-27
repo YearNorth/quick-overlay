@@ -271,11 +271,9 @@ QListWidget::item { padding: 1px 4px; }
 	colorLine->setStretch(0, 1);
 	colorRow_ = wrap(colorLine);
 	lf->addRow(label(text("Editor.Color")), colorRow_);
-	radiusLabel_ = label(text("Editor.Radius"));
-	auto *lookRow = row({radiusLabel_, radius_, label(text("Editor.Opacity")), opacity_});
-	lookRow->setStretch(1, 1);
-	lookRow->setStretch(3, 1);
-	lf->addRow(label(text("Editor.Look")), lookRow);
+	// Corners and opacity: rows of their own, as every other property.
+	lf->addRow(label(text("Editor.Radius")), radius_);
+	lf->addRow(label(text("Editor.Opacity")), opacity_);
 	auto *fontLayout = new QVBoxLayout;
 	fontLayout->setContentsMargins(0, 0, 0, 0);
 	fontLayout->setSpacing(4);
@@ -880,8 +878,7 @@ void TemplateEditor::refreshLayer()
 		layerForm_->setRowVisible(colorRow_, !isImage);
 		layerForm_->setRowVisible(fontRows_, l->kind == LayerKind::Text);
 		layerForm_->setRowVisible(imageRow_, isImage);
-		radiusLabel_->setVisible(!isText);
-		radius_->setVisible(!isText);
+		layerForm_->setRowVisible(radius_, !isText);
 		colorRow_->setEnabled(l->kind != LayerKind::Image);
 		const bool themeColor = l->color.startsWith(QLatin1String(themeRefPrefix));
 		colorRef_->setCurrentIndex(themeColor ? qMax(0, colorRef_->findData(l->color))
