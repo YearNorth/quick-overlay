@@ -68,9 +68,16 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	column->setContentsMargins(8, 6, 8, 8);
 	column->setSpacing(6);
 
-	// The panel's own commands, on the right. What is on air and what is ready: the rundown's dots.
+	// On the left the step on air and its time ("1/3  » 6,5 s"); on the right the panel's own
+	// commands. What is on air and what is ready: the rundown's dots.
 	auto *header = new QHBoxLayout;
 	header->setSpacing(6);
+	step_ = new QLabel(this);
+	step_->setObjectName("step");
+	countdown_ = new QLabel(this);
+	countdown_->setObjectName("countdown");
+	header->addWidget(step_);
+	header->addWidget(countdown_);
 	// From the left: information, the Scaletta, the editor.
 	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
 	auto *lists = look::iconButton(look::icon::lists, text("Dock.Lists.Tip"), QStringLiteral("L"));
@@ -102,14 +109,8 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	take_->setObjectName("take");
 	takeTip_ = text("Dock.Take.Tip").arg(takeKeys().toString(QKeySequence::NativeText));
 	take_->setToolTip(takeTip_);
-	// Between choosing and TAKE: the step on air and its time ("1/3 · » 6,5 s").
-	countdown_ = new QLabel(this);
-	countdown_->setObjectName("countdown");
-	countdown_->setAlignment(Qt::AlignCenter);
 	commands->addWidget(previous_);
 	commands->addWidget(next_);
-	commands->addStretch(1);
-	commands->addWidget(countdown_);
 	commands->addStretch(1);
 	commands->addWidget(take_);
 	commands->addWidget(continue_);
@@ -199,23 +200,21 @@ void OverlayDock::refresh()
 		rundown_->setCurrentRow(controller_->selected());
 	}
 
-	// The step on air, when the title has more than one, and the time before the next step or
-	// the exit: "1/3 · » 6,5 s", "3/3 · 2,0 s", "6,5 s".
-	QStringList parts;
-	QStringList tips;
-	if (channel.isOnAir() && channel.steps() > 1) {
-		parts.append(QStringLiteral("%1/%2").arg(channel.step() + 1).arg(channel.steps()));
-		tips.append(text("Dock.Step").arg(channel.step() + 1).arg(channel.steps()));
+	// The step on air, when the title has more than one ("1/3", white), and the time before the
+	// next step or the exit ("» 6,5 s", "2,0 s", orange).
+	const bool steps = channel.isOnAir() && channel.steps() > 1;
+	step_->setVisible(steps);
+	if (steps) {
+		step_->setText(QStringLiteral("%1/%2").arg(channel.step() + 1).arg(channel.steps()));
+		step_->setToolTip(text("Dock.Step").arg(channel.step() + 1).arg(channel.steps()));
 	}
 	const qint64 remaining = channel.isOnAir() ? channel.remainingMs(controller_->now()) : -1;
+	countdown_->setVisible(remaining >= 0);
 	if (remaining >= 0) {
 		const QString time = QLocale().toString(remaining / 1000.0, 'f', 1) + QStringLiteral(" s");
-		parts.append(channel.lastStep() ? time : QStringLiteral("» ") + time);
-		tips.append(text(channel.lastStep() ? "Dock.Countdown.Tip" : "Dock.Countdown.Step.Tip"));
+		countdown_->setText(channel.lastStep() ? time : QStringLiteral("» ") + time);
+		countdown_->setToolTip(text(channel.lastStep() ? "Dock.Countdown.Tip" : "Dock.Countdown.Step.Tip"));
 	}
-	countdown_->setText(parts.join(QStringLiteral(" · ")));
-	countdown_->setToolTip(tips.join(QLatin1Char('\n')));
-	countdown_->setVisible(!parts.isEmpty());
 
 	const bool hasItems = !project.rundown.isEmpty();
 	previous_->setEnabled(controller_->selected() > 0);

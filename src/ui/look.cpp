@@ -67,6 +67,7 @@ QDoubleSpinBox, QFontComboBox { background: #2d2f37; color: #e9eaf0; border: 1px
 QDoubleSpinBox:focus { border-color: #4c7fe0; }
 QWidget:disabled QLabel { color: #6e7180; }
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }
+#step { color: #e9eaf0; font-weight: 600; }
 #countdown { color: #e8930f; font-weight: 600; }
 #notice, #muted { color: #a0a3b4; font-size: 11px; }
 )");
