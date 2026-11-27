@@ -12,7 +12,7 @@
 namespace quickoverlay {
 
 namespace {
-constexpr const char *flyingLayersId = "flying_layers_transition";
+constexpr const char *transitionName = "QuickOverlay transition";
 } // namespace
 
 OverlayRenderer::OverlayRenderer(OverlayController *controller, QObject *parent)
@@ -51,34 +51,92 @@ bool OverlayRenderer::ensure()
 
 obs_source_t *OverlayRenderer::makeTransition()
 {
+	// As EasyMatrix: a private copy of the user's transition, settings included; here the one
+	// chosen in OBS's transitions (Dissolvenza, Taglio, FlyingLayers…), followed when it changes.
+	unwatchOrigin();
 	obs_source_t *t = nullptr;
-	QString name;
-	// The user's own FlyingLayers, with its settings, if there is one in OBS's transitions.
-	obs_frontend_source_list list{};
-	obs_frontend_get_transitions(&list);
-	for (size_t i = 0; i < list.sources.num && !t; ++i)
-		if (strcmp(obs_source_get_id(list.sources.array[i]), flyingLayersId) == 0) {
-			t = obs_source_duplicate(list.sources.array[i], "QuickOverlay transition", true);
-			if (t == list.sources.array[i]) { // Not duplicable: comes back as itself.
-				obs_source_release(t);
-				t = nullptr;
-			}
+	if (obs_source_t *user = obs_frontend_get_current_transition()) {
+		t = obs_source_duplicate(user, transitionName, true);
+		if (t == user) { // Not duplicable: it comes back as itself, and is OBS's own.
+			obs_source_release(t);
+			t = nullptr;
 		}
-	obs_frontend_source_list_free(&list);
-	if (!t && obs_source_get_display_name(flyingLayersId))
-		t = obs_source_create_private(flyingLayersId, "QuickOverlay transition", nullptr);
-	if (t)
-		name = QStringLiteral("FlyingLayers");
+		if (t) {
+			origin_ = obs_source_get_weak_source(user);
+			signal_handler_connect(obs_source_get_signal_handler(user), "update", originUpdated, this);
+			blog(LOG_INFO, "[quick-overlay] channel transition: OBS: %s (%s)", obs_source_get_name(user),
+			     obs_source_get_id(user));
+		}
+		obs_source_release(user);
+	}
 	if (!t && obs_source_get_display_name("fade_transition")) {
-		t = obs_source_create_private("fade_transition", "QuickOverlay transition", nullptr);
-		name = QStringLiteral("Fade");
+		t = obs_source_create_private("fade_transition", transitionName, nullptr);
+		blog(LOG_INFO, "[quick-overlay] channel transition: Fade");
 	}
-	if (!t) {
+	if (t && obs_source_get_type(t) != OBS_SOURCE_TYPE_TRANSITION) {
+		obs_source_release(t);
+		t = nullptr;
+	}
+	if (!t)
 		blog(LOG_WARNING, "[quick-overlay] no transition available");
-		return nullptr;
-	}
-	blog(LOG_INFO, "[quick-overlay] channel transition: %s", name.toUtf8().constData());
 	return t;
+}
+
+void OverlayRenderer::unwatchOrigin()
+{
+	if (!origin_)
+		return;
+	if (obs_source_t *user = obs_weak_source_get_source(origin_)) {
+		signal_handler_disconnect(obs_source_get_signal_handler(user), "update", originUpdated, this);
+		obs_source_release(user);
+	}
+	obs_weak_source_release(origin_);
+	origin_ = nullptr;
+}
+
+void OverlayRenderer::originUpdated(void *data, calldata_t *)
+{
+	// Any thread: the copy takes the settings on the UI thread.
+	auto *self = static_cast<OverlayRenderer *>(data);
+	QMetaObject::invokeMethod(self, [self] { self->mirrorOrigin(); }, Qt::QueuedConnection);
+}
+
+void OverlayRenderer::mirrorOrigin()
+{
+	if (!transition_ || !origin_)
+		return;
+	obs_source_t *user = obs_weak_source_get_source(origin_);
+	if (!user)
+		return;
+	// Exactly the user's settings, keys reset to default included: an update would only merge.
+	obs_data_t *settings = obs_source_get_settings(user);
+	obs_source_reset_settings(transition_, settings);
+	obs_data_release(settings);
+	obs_source_release(user);
+}
+
+void OverlayRenderer::followTransition()
+{
+	// Only once the channel exists; and not during a transition: at its end (settle).
+	if (!transition_)
+		return;
+	if (transitioning_) {
+		swapPending_ = true;
+		return;
+	}
+	swapPending_ = false;
+	obs_source_t *t = makeTransition();
+	if (!t)
+		return; // The old one stays.
+	obs_video_info video{};
+	if (obs_get_video_info(&video))
+		obs_transition_set_size(t, video.base_width, video.base_height);
+	obs_transition_set(t, destination_);
+	obs_source_t *old = transition_;
+	transition_ = t;
+	channelsource::setTransition(transition_);
+	obs_transition_clear(old);
+	obs_source_release(old);
 }
 
 void OverlayRenderer::apply(const Actions &actions)
@@ -156,6 +214,8 @@ void OverlayRenderer::settle()
 	pending_.clear();
 	for (const auto &p : waiting)
 		prepare(p.slot, p.itemId);
+	if (swapPending_)
+		followTransition(); // OBS's transition changed during this one.
 }
 
 void OverlayRenderer::clearSlot(SlotScene &slot)
@@ -203,6 +263,8 @@ void OverlayRenderer::shutdown()
 	settle_.stop();
 	pending_.clear();
 	channelsource::setTransition(nullptr);
+	unwatchOrigin();
+	swapPending_ = false;
 	if (transition_) {
 		obs_transition_clear(transition_);
 		obs_source_release(transition_);

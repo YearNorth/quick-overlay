@@ -7,9 +7,10 @@
 // - Prepare rebuilds the free scene from the item's template and values (layer-scene.hpp);
 // - TAKE starts the transition to that scene, out starts it to the empty scene;
 // - Continue shows or hides the layers of the scene on air, each with its own fade.
-// The transition is a private copy of FlyingLayers when it is installed (the user's own, settings
-// included, if they have one), otherwise a fade: with FlyingLayers the layers that two titles share
-// fly from one to the other, and the shared ones (bands, logos) stay still.
+// The transition is, as in EasyMatrix, a private copy of the user's own: the one chosen in OBS's
+// transitions, settings included, followed when the choice or its settings change (a Fade when it
+// cannot be copied). With FlyingLayers the layers that two titles share fly from one to the
+// other, and the shared ones (bands, logos) stay still. The duration is OBS's, read at every TAKE.
 #pragma once
 
 #include "model/channel-state.hpp"
@@ -38,6 +39,9 @@ public:
 	void reset();
 	// OBS is closing: every scene, source and the transition released, before libobs goes.
 	void shutdown();
+	// OBS's chosen transition changed (or the list, or the collection): the channel takes it, at
+	// once or at the end of the transition running.
+	void followTransition();
 
 private:
 	struct SlotScene {
@@ -49,6 +53,9 @@ private:
 
 	bool ensure();
 	obs_source_t *makeTransition();
+	void unwatchOrigin();
+	void mirrorOrigin();
+	static void originUpdated(void *data, calldata_t *call);
 	SlotScene &slotScene(Slot slot) { return slot == Slot::B ? b_ : a_; }
 	void prepare(Slot slot, const QString &itemId, int step = 0);
 	void transitionTo(obs_source_t *destination);
@@ -62,6 +69,8 @@ private:
 	obs_source_t *transition_ = nullptr;
 	obs_source_t *destination_ = nullptr; // Where the transition is going; a scene of ours.
 	bool transitioning_ = false;
+	bool swapPending_ = false;
+	obs_weak_source_t *origin_ = nullptr; // The user's transition the copy follows.
 	QTimer settle_;
 	// Prepares asked during a transition wait for its end: the free scene may still be leaving.
 	QVector<Action> pending_;

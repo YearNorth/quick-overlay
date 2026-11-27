@@ -117,6 +117,12 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 	// EXIT everything of ours is released before libobs checks that nothing is held.
 	if (renderer && event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
 		renderer->reset();
+	// As EasyMatrix's TAKE: the transition chosen in OBS.
+	if (renderer && (event == OBS_FRONTEND_EVENT_TRANSITION_CHANGED ||
+			 event == OBS_FRONTEND_EVENT_TRANSITION_LIST_CHANGED ||
+			 event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED ||
+			 event == OBS_FRONTEND_EVENT_FINISHED_LOADING))
+		renderer->followTransition();
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
 		if (dock)
 			dock->shutdown();
