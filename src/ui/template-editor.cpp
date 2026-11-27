@@ -416,13 +416,29 @@ QListWidget::item { padding: 1px 4px; }
 		layerId_.clear();
 		refresh();
 	});
-	connect(newTemplate, &QPushButton::clicked, this, [this] {
-		if (const auto *t = currentTemplate()) {
-			const auto copy = copyOf(*t);
-			templateId_ = copy.id;
-			layerId_.clear();
-			controller_->editTemplate(copy);
-		}
+	// New template: a copy of the chosen one, or one of the presets.
+	connect(newTemplate, &QPushButton::clicked, this, [this, newTemplate] {
+		if (!controller_)
+			return;
+		QMenu menu(this);
+		auto *copyAction = menu.addAction(text("Editor.Template.Copy"));
+		menu.addSection(text("Editor.Template.Presets"));
+		QHash<const QAction *, QString> presets;
+		for (const auto &key : presetTemplateKeys())
+			presets.insert(
+				menu.addAction(text((QByteArray("Template.Preset.") + key.toLatin1()).constData())),
+				key);
+		const QAction *chosen = menu.exec(newTemplate->mapToGlobal(QPoint(0, newTemplate->height())));
+		OverlayTemplate t;
+		if (chosen == copyAction && currentTemplate())
+			t = copyOf(*currentTemplate());
+		else if (presets.contains(chosen))
+			t = presetTemplate(presets.value(chosen));
+		else
+			return;
+		templateId_ = t.id;
+		layerId_.clear();
+		controller_->editTemplate(t);
 	});
 	connect(removeTemplate, &QPushButton::clicked, this, [this] {
 		if (controller_ && controller_->removeTemplate(templateId_)) {
@@ -504,6 +520,8 @@ QListWidget::item { padding: 1px 4px; }
 		editLayer([&](Layer &l) {
 			if (ref.isEmpty())
 				l.font = controller_->project().resolveFont(l);
+			else
+				l.font.size = 0; // Back to a theme font: the theme's size too.
 			l.fontRef = ref;
 		});
 	});
@@ -881,8 +899,10 @@ void TemplateEditor::refreshLayer()
 		fontSize_->setValue(qRound(font.size > 0 ? font.size : 40));
 		bold_->setChecked(font.bold);
 		italic_->setChecked(font.italic);
-		for (auto *w : std::initializer_list<QWidget *>{fontFamily_, fontSize_, bold_, italic_})
+		// With a theme font only the size can be the layer's own.
+		for (auto *w : std::initializer_list<QWidget *>{fontFamily_, bold_, italic_})
 			w->setEnabled(!themeFont);
+		fontSize_->setEnabled(true);
 		imageRow_->setEnabled(l->kind == LayerKind::Image);
 		const bool logo = l->imagePath == QLatin1String("theme:logo");
 		useThemeLogo_->setChecked(logo);

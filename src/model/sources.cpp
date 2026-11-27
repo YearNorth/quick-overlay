@@ -129,7 +129,7 @@ QStringList xlsxSheets(const QByteArray &workbook, QString *error)
 	return names;
 }
 
-csv::ReadResult readXlsx(const QByteArray &workbook, const QString &sheet)
+csv::ReadResult readXlsx(const QByteArray &workbook, const QString &sheet, bool header)
 {
 	csv::ReadResult result;
 	QBuffer buffer;
@@ -215,7 +215,7 @@ csv::ReadResult readXlsx(const QByteArray &workbook, const QString &sheet)
 		result.error = QStringLiteral("unreadable sheet: %1").arg(xml.errorString());
 		return result;
 	}
-	result = csv::fromRecords(records);
+	result = csv::fromRecords(records, header);
 	return result;
 }
 

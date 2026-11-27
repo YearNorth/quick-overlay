@@ -252,8 +252,12 @@ void OverlayDock::refresh()
 	}
 	const qint64 remaining = channel.remainingMs(controller_->now());
 	countdown_->setVisible(remaining >= 0);
-	if (remaining >= 0)
-		countdown_->setText(QLocale().toString(remaining / 1000.0, 'f', 1) + QStringLiteral(" s"));
+	if (remaining >= 0) {
+		// "» 3,2 s": the next step in that time; "3,2 s": the graphic goes out.
+		const QString time = QLocale().toString(remaining / 1000.0, 'f', 1) + QStringLiteral(" s");
+		countdown_->setText(channel.lastStep() ? time : QStringLiteral("» ") + time);
+		countdown_->setToolTip(text(channel.lastStep() ? "Dock.Countdown.Tip" : "Dock.Countdown.Step.Tip"));
+	}
 	static_cast<ElidedLabel *>(ready_)->setFullText(
 		channel.hasReady() ? text("Dock.Ready").arg(titleOf(channel.readyItem())) : text("Dock.NothingReady"));
 

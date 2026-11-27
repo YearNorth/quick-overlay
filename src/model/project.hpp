@@ -75,11 +75,13 @@ struct Layer {
 	QString id;
 	LayerKind kind = LayerKind::Text;
 	QString name;
-	QRectF rect;       // In the template's pixels.
-	QString text;      // Text: may hold {field} placeholders. Qr: the encoded content, same rule.
-	QString color;     // Text and Qr: ink; Color: fill. "#RRGGBB", "#AARRGGBB" or "theme:key".
-	QString fontRef;   // "theme:key" or empty for `font`.
-	FontSpec font;     // The layer's own font, when fontRef is empty.
+	QRectF rect;     // In the template's pixels.
+	QString text;    // Text: may hold {field} placeholders. Qr: the encoded content, same rule.
+	QString color;   // Text and Qr: ink; Color: fill. "#RRGGBB", "#AARRGGBB" or "theme:key".
+	QString fontRef; // "theme:key" or empty for `font`.
+	// The layer's own font when fontRef is empty; with a theme font, a size > 0 replaces the
+	// theme's (a full screen title in the theme's font, larger).
+	FontSpec font;
 	QString imagePath; // Image: a local file; "theme:logo" for the theme's logo.
 	// Rounded corners, in template pixels (colour and image layers); 0 = square.
 	int radius = 0;
@@ -110,6 +112,14 @@ struct OverlayTemplate {
 QString fillFields(const QString &text, const QHash<QString, QString> &values);
 QStringList fieldNames(const QString &text);
 
+// The templates every new collection starts with, and the editor offers to add: lower thirds, next
+// up, audience question, banner, full screen title, corner logo. All use the theme's colours and
+// fonts, so they look right in every theme. Names and fixed captions ("Next up") come from
+// setPresetTemplateTexts ("template.<key>", "label.next", "label.question"), else in English.
+QStringList presetTemplateKeys();
+OverlayTemplate presetTemplate(const QString &key);
+void setPresetTemplateTexts(const QHash<QString, QString> &texts);
+
 // ---- Lists -------------------------------------------------------------------------------------
 // The data: speakers, programme, questions. Read from CSV or written in the panel.
 
@@ -125,6 +135,7 @@ struct DataList {
 	QVector<DataRow> rows;
 	QString sourcePath; // The file (CSV, Excel) or the link it was read from, if any.
 	QString sheet;      // For an Excel workbook: the sheet, by name.
+	bool header = true; // The source's first row names the columns.
 
 	const DataRow *row(const QString &rowId) const;
 	QHash<QString, QString> valuesOf(const DataRow &row) const;

@@ -47,7 +47,7 @@ int main()
 		check(d.themes.size() == presetThemeKeys().size() && d.activeTheme() == &d.themes.first(),
 		      "defaults: the preset themes, the first active");
 		check(d.channels.size() == 1, "defaults: one channel");
-		check(d.templates.size() == 1 && d.templates.first().steps == 2 &&
+		check(d.templates.size() == presetTemplateKeys().size() && d.templates.first().steps == 2 &&
 			      d.templates.first().autoOutMs == 8000,
 		      "defaults: a two-step lower third that goes out by itself");
 		check(d.templates.first().fields() == QStringList({"name", "role"}), "defaults: template fields");
@@ -96,6 +96,56 @@ int main()
 		      "presets: names from the plugin's language, else the key");
 		check(presetTheme("dark").id != presetTheme("dark").id, "presets: a new id each time");
 		setPresetThemeNames({});
+	}
+
+	// ---- Preset templates: inside the picture, themed, with sensible steps
+	{
+		bool inside = true;
+		bool themed = true;
+		bool steps = true;
+		QSet<QString> names;
+		for (const auto &key : presetTemplateKeys()) {
+			const OverlayTemplate t = presetTemplate(key);
+			names.insert(t.name);
+			for (const auto &l : t.layers) {
+				inside = inside && QRectF(0, 0, t.width, t.height).contains(l.rect) &&
+					 !l.rect.isEmpty();
+				steps = steps && l.fromStep < t.steps;
+				// Every colour and font comes from the theme, and resolves in every preset theme.
+				for (const auto &themeKey : presetThemeKeys()) {
+					Project q;
+					q.themes = {presetTheme(themeKey)};
+					q.activeThemeId = q.themes.first().id;
+					if (l.kind != LayerKind::Image)
+						themed = themed && QColor(q.resolveColor(l.color)).isValid();
+					if (l.kind == LayerKind::Text)
+						themed = themed && l.fontRef.startsWith(QLatin1String("theme:")) &&
+							 !q.resolveFont(l).family.isEmpty();
+				}
+			}
+		}
+		check(presetTemplateKeys().size() >= 7 && names.size() == presetTemplateKeys().size(),
+		      "preset templates: each with a name of its own");
+		check(inside, "preset templates: every layer inside 1920 x 1080");
+		check(themed, "preset templates: colours and fonts from the theme, in every preset theme");
+		check(steps, "preset templates: layers appear at a step the template has");
+		check(presetTemplate("nextUp").fields() == QStringList({"time", "title"}) &&
+			      presetTemplate("question").fields() == QStringList({"question", "author"}) &&
+			      presetTemplate("logo").fields().isEmpty(),
+		      "preset templates: their fields");
+		setPresetTemplateTexts({{"template.nextUp", "A seguire"}, {"label.next", "A seguire"}});
+		const auto next = presetTemplate("nextUp");
+		check(next.name == QStringLiteral("A seguire") && next.layers[4].text == QStringLiteral("A seguire"),
+		      "preset templates: names and captions in the plugin's language");
+		setPresetTemplateTexts({});
+		check(presetTemplate("nextUp").layers[4].text == QStringLiteral("label.next") ||
+			      presetTemplate("nextUp").layers[4].text == QStringLiteral("Next up"),
+		      "preset templates: a caption without translation stays readable");
+		// A theme font at a size of the layer's own.
+		Project q = Project::defaults();
+		const auto slate = presetTemplate("slate");
+		check(q.resolveFont(slate.layers[1]).size == 96 && q.resolveFont(slate.layers[1]).bold,
+		      "resolveFont: the theme's font at the layer's size");
 	}
 
 	// ---- Changing theme changes every template
@@ -205,8 +255,9 @@ int main()
 
 	// ---- Robust reading
 	{
-		check(Project::fromJson("").templates.size() == 1, "fromJson: empty document gives the defaults");
-		check(Project::fromJson("{\"version\":0}").templates.size() == 1,
+		check(Project::fromJson("").templates.size() == presetTemplateKeys().size(),
+		      "fromJson: empty document gives the defaults");
+		check(Project::fromJson("{\"version\":0}").templates.size() == presetTemplateKeys().size(),
 		      "fromJson: no version gives the defaults");
 
 		auto root = QJsonDocument::fromJson(p.toJson()).object();

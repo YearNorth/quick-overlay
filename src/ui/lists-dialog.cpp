@@ -6,6 +6,7 @@
 
 #include <obs-module.h>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -67,8 +68,11 @@ ListsDialog::ListsDialog(OverlayController *controller, QWidget *parent) : QDial
 	// A long path never squeezes the name: it is cut, and whole in the tooltip.
 	source_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	name_->setMinimumWidth(220);
+	header_ = new QCheckBox(text("Lists.Header"));
+	header_->setToolTip(text("Lists.Header.Tip"));
 	auto *nameRow = new QHBoxLayout;
 	nameRow->addWidget(name_, 1);
+	nameRow->addWidget(header_);
 	nameRow->addWidget(source_, 2);
 
 	table_ = new QTableWidget;
@@ -128,6 +132,15 @@ ListsDialog::ListsDialog(OverlayController *controller, QWidget *parent) : QDial
 		controller_->removeList(listId_);
 		listId_.clear();
 		refresh();
+	});
+	connect(header_, &QCheckBox::toggled, this, [this](bool checked) {
+		if (updating_ || !controller_)
+			return;
+		QString error;
+		if (!controller_->setListHeader(listId_, checked, &error))
+			QMessageBox::warning(
+				this, text("Lists.Title"),
+				text("Import.Failed").arg(currentList() ? currentList()->sourcePath : QString(), error));
 	});
 	connect(name_, &QLineEdit::textChanged, this,
 		[this](const QString &v) { editList([&](DataList &l) { l.name = v; }); });
@@ -271,6 +284,9 @@ void ListsDialog::refresh()
 	source_->setText(l && !l->sourcePath.isEmpty() ? l->sourcePath : text("Lists.NoFile"));
 	source_->setToolTip(source_->text());
 	reload_->setEnabled(l && !l->sourcePath.isEmpty());
+	// Only a list read from a file or a link has a first row to read either way.
+	header_->setEnabled(l && !l->sourcePath.isEmpty());
+	header_->setChecked(l && l->header);
 	removeList_->setEnabled(l != nullptr);
 	updating_ = false;
 	if (signature(l) != shown_)

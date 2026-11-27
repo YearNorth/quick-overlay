@@ -284,7 +284,11 @@ FontSpec Project::resolveFont(const Layer &layer) const
 	if (!layer.fontRef.startsWith(QLatin1String(themeRefPrefix)))
 		return layer.font;
 	const auto *t = activeTheme();
-	return t ? t->fonts.value(layer.fontRef.mid(int(qstrlen(themeRefPrefix))), layer.font) : layer.font;
+	FontSpec font = t ? t->fonts.value(layer.fontRef.mid(int(qstrlen(themeRefPrefix))), layer.font) : layer.font;
+	// The theme's font at a size of the layer's own: a full screen title, a small caption.
+	if (layer.font.size > 0)
+		font.size = layer.font.size;
+	return font;
 }
 
 int Project::autoOutFor(const RundownItem &it) const
@@ -525,6 +529,8 @@ QByteArray Project::toJson() const
 			o.insert("source", l.sourcePath);
 		if (!l.sheet.isEmpty())
 			o.insert("sheet", l.sheet);
+		if (!l.header)
+			o.insert("header", false);
 		listsJson.append(o);
 	}
 	root.insert("lists", listsJson);
@@ -609,6 +615,7 @@ Project Project::fromJson(const QByteArray &json)
 		l.columns = stringsOf(o.value("columns").toArray());
 		l.sourcePath = o.value("source").toString();
 		l.sheet = o.value("sheet").toString();
+		l.header = o.value("header").toBool(true);
 		l.rows = readList<DataRow>(o.value("rows"), [](const QJsonObject &ro, DataRow &r) {
 			r.values = stringsOf(ro.value("values").toArray());
 			return true;
@@ -650,34 +657,142 @@ Project Project::defaults()
 		p.themes.append(presetTheme(key));
 	p.activeThemeId = p.themes.first().id;
 	p.channels.append({newId(), QStringLiteral("1"), 800});
+	for (const auto &key : presetTemplateKeys())
+		p.templates.append(presetTemplate(key));
+	return p;
+}
 
-	// A lower third with two steps: name first, then the role under it.
-	OverlayTemplate lt;
-	lt.id = newId();
-	lt.name = QStringLiteral("Lower third");
-	lt.steps = 2;
-	lt.autoOutMs = 8000;
-	auto layer = [](LayerKind kind, const char *layerName, const QRectF &rect, const char *color) {
+// ---- Preset templates --------------------------------------------------------------------------
+
+namespace {
+QHash<QString, QString> &presetTexts()
+{
+	static QHash<QString, QString> texts;
+	return texts;
+}
+
+QString presetText(const char *key, const char *fallback)
+{
+	return presetTexts().value(QString::fromLatin1(key), QString::fromUtf8(fallback));
+}
+
+struct LayerSpec {
+	LayerKind kind;
+	const char *name;
+	QRectF rect;
+	const char *color;
+	const char *text = "";
+	const char *fontRef = "";
+	double size = 0; // The theme's font at this size; 0: the theme's size.
+	int radius = 0;
+	int opacity = 100;
+	int fromStep = 0;
+	const char *image = "";
+};
+
+OverlayTemplate make(const char *key, const char *fallbackName, int steps, int autoOutMs,
+		     std::initializer_list<LayerSpec> specs)
+{
+	OverlayTemplate t;
+	t.id = newId();
+	t.name = presetText((QByteArray("template.") + key).constData(), fallbackName);
+	t.steps = steps;
+	t.autoOutMs = autoOutMs;
+	for (const auto &s : specs) {
 		Layer l;
 		l.id = newId();
-		l.kind = kind;
-		l.name = QString::fromUtf8(layerName);
-		l.rect = rect;
-		l.color = QString::fromUtf8(color);
-		return l;
-	};
-	const Layer band = layer(LayerKind::Color, "Band", QRectF(120, 820, 1000, 150), "theme:background");
-	const Layer accent = layer(LayerKind::Color, "Accent", QRectF(120, 820, 10, 150), "theme:primary");
-	Layer name = layer(LayerKind::Text, "Name", QRectF(160, 838, 940, 60), "theme:text");
-	name.text = QStringLiteral("{name}");
-	name.fontRef = QStringLiteral("theme:titles");
-	Layer role = layer(LayerKind::Text, "Role", QRectF(160, 905, 940, 44), "theme:text");
-	role.text = QStringLiteral("{role}");
-	role.fontRef = QStringLiteral("theme:body");
-	role.fromStep = 1;
-	lt.layers = {band, accent, name, role};
-	p.templates.append(lt);
-	return p;
+		l.kind = s.kind;
+		l.name = QString::fromUtf8(s.name);
+		l.rect = s.rect;
+		l.color = QString::fromUtf8(s.color);
+		// A text starting with "label." is a fixed caption, in the plugin's language.
+		const QString text = QString::fromUtf8(s.text);
+		l.text = text.startsWith(QLatin1String("label.")) ? presetText(s.text, s.text) : text;
+		l.fontRef = QString::fromUtf8(s.fontRef);
+		l.font.size = s.size;
+		l.radius = s.radius;
+		l.opacity = s.opacity;
+		l.fromStep = s.fromStep;
+		l.imagePath = QString::fromUtf8(s.image);
+		t.layers.append(l);
+	}
+	return t;
+}
+
+constexpr auto Text = LayerKind::Text;
+constexpr auto Color = LayerKind::Color;
+constexpr auto Image = LayerKind::Image;
+const char *bg = "theme:background";
+const char *primary = "theme:primary";
+const char *ink = "theme:text";
+const char *titles = "theme:titles";
+const char *body = "theme:body";
+} // namespace
+
+QStringList presetTemplateKeys()
+{
+	return {QStringLiteral("lowerThird"), QStringLiteral("lowerThirdPill"), QStringLiteral("nextUp"),
+		QStringLiteral("question"),   QStringLiteral("banner"),         QStringLiteral("slate"),
+		QStringLiteral("logo")};
+}
+
+void setPresetTemplateTexts(const QHash<QString, QString> &texts)
+{
+	presetTexts() = texts;
+}
+
+// All in 1920 x 1080, inside the title-safe area (5 % from the edges), with the theme's colours and
+// fonts: a template looks right in every theme.
+OverlayTemplate presetTemplate(const QString &key)
+{
+	if (key == QLatin1String("lowerThirdPill"))
+		// One line of a rounded pill: the name, the role under it, a dot in the accent colour.
+		return make("lowerThirdPill", "Lower third (compact)", 1, 8000,
+			    {{Color, "Pill", QRectF(96, 904, 820, 96), bg, "", "", 0, 48},
+			     {Color, "Dot", QRectF(124, 932, 40, 40), primary, "", "", 0, 20},
+			     {Text, "Name", QRectF(188, 912, 700, 44), ink, "{name}", titles, 36},
+			     {Text, "Role", QRectF(188, 956, 700, 34), ink, "{role}", body, 26, 0, 80}});
+	if (key == QLatin1String("nextUp"))
+		// The next talk: its time in an accent tab, a caption and the title.
+		return make("nextUp", "Next up", 1, 10000,
+			    {{Color, "Card", QRectF(96, 860, 960, 140), bg, "", "", 0, 18},
+			     {Color, "Tab", QRectF(96, 860, 220, 140), primary, "", "", 0, 18},
+			     {Color, "Tab edge", QRectF(296, 860, 20, 140), primary},
+			     {Text, "Time", QRectF(120, 898, 176, 64), bg, "{time}", titles, 48},
+			     {Text, "Caption", QRectF(346, 878, 680, 34), primary, "label.next", body, 26},
+			     {Text, "Title", QRectF(346, 914, 680, 64), ink, "{title}", titles, 44}});
+	if (key == QLatin1String("question"))
+		// A question from the audience; Continue shows who asked it.
+		return make("question", "Audience question", 2, 0,
+			    {{Color, "Card", QRectF(240, 700, 1440, 300), bg, "", "", 0, 28},
+			     {Color, "Rule", QRectF(288, 744, 120, 8), primary, "", "", 0, 4},
+			     {Text, "Caption", QRectF(288, 764, 1344, 40), primary, "label.question", body, 28},
+			     {Text, "Question", QRectF(288, 816, 1344, 112), ink, "{question}", titles, 44},
+			     {Text, "Author", QRectF(288, 940, 1344, 40), ink, "{author}", body, 28, 0, 75, 1}});
+	if (key == QLatin1String("banner"))
+		// A bar across the top for announcements and sponsors.
+		return make("banner", "Banner", 1, 0,
+			    {{Color, "Bar", QRectF(0, 54, 1920, 84), bg},
+			     {Color, "Accent", QRectF(0, 54, 16, 84), primary},
+			     {Text, "Message", QRectF(96, 72, 1728, 48), ink, "{message}", body, 34}});
+	if (key == QLatin1String("slate"))
+		// A full screen card for breaks and sessions; Continue adds the subtitle.
+		return make("slate", "Full screen title", 2, 0,
+			    {{Color, "Background", QRectF(0, 0, 1920, 1080), bg},
+			     {Text, "Title", QRectF(160, 440, 1600, 150), ink, "{title}", titles, 96},
+			     {Color, "Rule", QRectF(160, 612, 240, 8), primary, "", "", 0, 4},
+			     {Text, "Subtitle", QRectF(160, 648, 1600, 72), ink, "{subtitle}", body, 44, 0, 85, 1},
+			     {Image, "Logo", QRectF(1600, 900, 200, 120), "", "", "", 0, 0, 100, 0, "theme:logo"}});
+	if (key == QLatin1String("logo"))
+		// The theme's logo in the top right corner, to keep on air.
+		return make("logo", "Corner logo", 1, 0,
+			    {{Image, "Logo", QRectF(1660, 56, 200, 110), "", "", "", 0, 0, 100, 0, "theme:logo"}});
+	// The classic lower third: a band, an accent, the name, and the role at the second step.
+	return make("lowerThird", "Lower third", 2, 8000,
+		    {{Color, "Band", QRectF(120, 820, 1000, 150), bg},
+		     {Color, "Accent", QRectF(120, 820, 10, 150), primary},
+		     {Text, "Name", QRectF(160, 838, 940, 60), ink, "{name}", titles},
+		     {Text, "Role", QRectF(160, 905, 940, 44), ink, "{role}", body, 0, 0, 100, 1}});
 }
 
 } // namespace quickoverlay

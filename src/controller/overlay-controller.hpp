@@ -57,6 +57,10 @@ public:
 	// Reads the list's file or link again, keeping the ids of the rows that did not change; rows
 	// gone leave the rundown. A link answers with `listRead`; a file at once (true: done).
 	bool reloadList(const QString &listId, QString *error);
+	// Whether the list's source has a header row; read again with the new choice.
+	bool setListHeader(const QString &listId, bool header, QString *error);
+	// Every {field} the templates use: they tell a header row from a row of data.
+	QStringList allFields() const;
 	bool isReading() const { return reading_ > 0; }
 
 	// The editors' changes, live: what is ready is prepared again at once, what is on air changes
@@ -100,7 +104,7 @@ Q_SIGNALS:
 	void listRead(bool ok, const QString &message);
 
 private:
-	void apply(const Actions &actions);
+	void apply(const Actions &actions, const char *cause);
 	void updateTimer();
 	void edited();
 	// The selected item ready for TAKE, unless it is the one on air.

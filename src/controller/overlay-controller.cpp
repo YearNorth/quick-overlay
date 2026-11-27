@@ -49,10 +49,10 @@ OverlayController::OverlayController(QObject *parent) : QObject(parent)
 	// Ten times a second while an auto out is armed: the countdown in the panel and the out on time.
 	tick_.setInterval(100);
 	connect(&tick_, &QTimer::timeout, this, [this] {
-		const Actions out = channel_.tick(now());
-		apply(out);
-		if (!out.isEmpty())
-			syncCue(); // The title that went out can be taken again.
+		const Actions due = channel_.tick(now());
+		apply(due, "time");
+		if (!due.isEmpty())
+			syncCue(); // A title that went out can be taken again.
 		Q_EMIT stateChanged();
 	});
 }
@@ -109,7 +109,7 @@ void OverlayController::syncCue()
 		return;
 	}
 	if (channel_.readyItem() != id)
-		apply(channel_.cue(cueFor(project_.rundown[selected_])));
+		apply(channel_.cue(cueFor(project_.rundown[selected_])), "selection");
 }
 
 void OverlayController::take()
@@ -117,7 +117,7 @@ void OverlayController::take()
 	const Actions actions = channel_.take(now());
 	if (actions.isEmpty())
 		return; // Nothing ready: the selection is the title already on air.
-	apply(actions);
+	apply(actions, "take");
 	// On to the next item, ready for the next TAKE. At the end of the rundown the selection stays
 	// on the title on air, and nothing is ready.
 	if (selected_ + 1 < project_.rundown.size())
@@ -128,25 +128,26 @@ void OverlayController::take()
 
 void OverlayController::continueStep()
 {
-	apply(channel_.next(now()));
+	apply(channel_.next(now()), "continue");
 	syncCue();
 }
 
 void OverlayController::clear()
 {
-	apply(channel_.clear());
+	apply(channel_.clear(), "clear");
 	syncCue();
 }
 
-void OverlayController::apply(const Actions &actions)
+void OverlayController::apply(const Actions &actions, const char *cause)
 {
 	if (actions.isEmpty())
 		return;
+	// The cause in the log (TAKE, Continue, Clear, time, edit): what happened can be told apart.
 	for (const auto &a : actions) {
 		const auto *item = project_.item(a.itemId);
-		blog(a.kind == Action::Prepare ? LOG_DEBUG : LOG_INFO, "[quick-overlay] %s %s%s%s step %d: %s",
+		blog(a.kind == Action::Prepare ? LOG_DEBUG : LOG_INFO, "[quick-overlay] %s %s%s%s step %d (%s): %s",
 		     kindName(a.kind), slotName(a.slot), a.from != Slot::None ? " from " : "",
-		     a.from != Slot::None ? slotName(a.from) : "", a.step,
+		     a.from != Slot::None ? slotName(a.from) : "", a.step, cause,
 		     item ? project_.titleOf(*item).toUtf8().constData() : "?");
 	}
 	Q_EMIT channelActions(actions);
@@ -172,10 +173,16 @@ void OverlayController::edited()
 	// steps and auto out. What is on air changes only at the next TAKE.
 	if (channel_.hasReady()) {
 		if (const auto *item = project_.item(channel_.readyItem()))
-			apply(channel_.cue(cueFor(*item)));
+			apply(channel_.cue(cueFor(*item)), "edit");
 		else
 			channel_.uncue(); // Its item was removed.
 	}
+	// The title on air keeps its look until the next TAKE, but its timing follows at once.
+	if (channel_.isOnAir())
+		if (const auto *item = project_.item(channel_.onAirItem())) {
+			channel_.retime(cueFor(*item), now());
+			updateTimer();
+		}
 	syncCue();
 	Q_EMIT projectEdited();
 	Q_EMIT stateChanged();
@@ -375,17 +382,25 @@ bool OverlayController::importFile(const QString &path, const QString &sheet, QS
 	}
 	const QByteArray data = file.readAll();
 	const bool excel = sources::isXlsx(path);
-	const auto read = excel ? sources::readXlsx(data, sheet) : csv::parse(data);
-	if (!read.ok) {
-		if (error)
-			*error = read.error;
-		return false;
-	}
 	const QString source = QFileInfo(path).absoluteFilePath();
 	DataList list;
 	for (const auto &l : project_.lists)
 		if (l.sourcePath == source && l.sheet == (excel ? sheet : QString()))
 			list = l; // The same file and sheet again: its rows keep their ids.
+	auto readWith = [&](bool header) {
+		return excel ? sources::readXlsx(data, sheet, header) : csv::parse(data, header);
+	};
+	// A list read before keeps its choice; a new one: a header if its first row looks like one.
+	auto read = readWith(list.id.isEmpty() || list.header);
+	if (read.ok && list.id.isEmpty() && !csv::looksLikeHeader(read.columns, allFields())) {
+		read = readWith(false);
+		list.header = false;
+	}
+	if (!read.ok) {
+		if (error)
+			*error = read.error;
+		return false;
+	}
 	if (list.id.isEmpty()) {
 		list.id = newId();
 		list.name = excel && !sheet.isEmpty()
@@ -427,14 +442,25 @@ void OverlayController::fetch(const QString &link, const QString &listId)
 				--self->reading_;
 				QString why = error;
 				csv::ReadResult read;
+				DataList list;
+				for (const auto &l : self->project_.lists)
+					if (listId.isEmpty() ? l.sourcePath == link : l.id == listId)
+						list = l;
 				// Google answers a sheet that is private or does not exist with its sign-in page or
 				// with 401/403/404: the operator needs to know how to share it, not the code.
 				const bool google = QUrl(link).host() == QLatin1String("docs.google.com");
 				if ((ok && sources::looksLikeHtml(body)) ||
 				    (!ok && google && error.startsWith(QLatin1String("HTTP 4"))))
 					why = QString::fromUtf8(obs_module_text("Link.NotShared"));
-				else if (ok)
-					read = csv::parse(body);
+				else if (ok) {
+					// A list read before keeps its choice; a new one: a header if it looks like one.
+					read = csv::parse(body, list.id.isEmpty() || list.header);
+					if (read.ok && list.id.isEmpty() &&
+					    !csv::looksLikeHeader(read.columns, self->allFields())) {
+						read = csv::parse(body, false);
+						list.header = false;
+					}
+				}
 				if (!ok || !read.ok) {
 					if (why.isEmpty())
 						why = read.error;
@@ -444,10 +470,6 @@ void OverlayController::fetch(const QString &link, const QString &listId)
 					Q_EMIT self->stateChanged();
 					return;
 				}
-				DataList list;
-				for (const auto &l : self->project_.lists)
-					if (listId.isEmpty() ? l.sourcePath == link : l.id == listId)
-						list = l;
 				const bool fresh = list.id.isEmpty();
 				if (fresh) {
 					list.id = newId();
@@ -464,6 +486,28 @@ void OverlayController::fetch(const QString &link, const QString &listId)
 			},
 			Qt::QueuedConnection);
 	});
+}
+
+QStringList OverlayController::allFields() const
+{
+	QStringList fields;
+	for (const auto &t : project_.templates)
+		for (const auto &f : t.fields())
+			if (!fields.contains(f))
+				fields.append(f);
+	return fields;
+}
+
+bool OverlayController::setListHeader(const QString &listId, bool header, QString *error)
+{
+	for (auto &l : project_.lists)
+		if (l.id == listId) {
+			if (l.header == header)
+				return true;
+			l.header = header;
+			return reloadList(listId, error);
+		}
+	return false;
 }
 
 bool OverlayController::reloadList(const QString &listId, QString *error)
@@ -486,8 +530,9 @@ bool OverlayController::reloadList(const QString &listId, QString *error)
 		return false;
 	}
 	const QByteArray data = file.readAll();
-	const auto read = sources::isXlsx(previous.sourcePath) ? sources::readXlsx(data, previous.sheet)
-							       : csv::parse(data);
+	const auto read = sources::isXlsx(previous.sourcePath)
+				  ? sources::readXlsx(data, previous.sheet, previous.header)
+				  : csv::parse(data, previous.header);
 	if (!read.ok) {
 		if (error)
 			*error = read.error;

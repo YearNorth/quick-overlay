@@ -44,7 +44,9 @@ using Actions = QVector<Action>;
 struct Cue {
 	QString itemId;
 	int steps = 1;
-	int autoOutMs = 0; // 0 = out only by hand.
+	// How long each step stays on air: then the next step shows, and after the last one the
+	// graphic goes out, as with Continue. 0 = only by hand.
+	int autoOutMs = 0;
 };
 
 class ChannelState {
@@ -59,8 +61,14 @@ public:
 	// The next step; after the last one, out.
 	Actions next(qint64 nowMs);
 	Actions clear();
-	// Out by itself once the time is over. Call it often (the panel does, ten times a second).
+	// The next step, or out, once the step's time is over. Call it often (the panel does, ten
+	// times a second).
 	Actions tick(qint64 nowMs);
+	// The title on air changed in the editor (steps, time): its new values apply now, and the
+	// current step's time starts again. Nothing for another item.
+	void retime(const Cue &cue, qint64 nowMs);
+	// Whether the time running out ends the graphic (last step) or shows the next step.
+	bool lastStep() const { return step_ + 1 >= onAirCue_.steps; }
 	// Forgets everything without actions: a new collection, or OBS closing.
 	void reset() { *this = ChannelState(); }
 
@@ -72,7 +80,7 @@ public:
 	bool hasReady() const { return !readyCue_.itemId.isEmpty(); }
 	Slot readySlot() const { return hasReady() ? ready_ : Slot::None; }
 	QString readyItem() const { return readyCue_.itemId; }
-	// Milliseconds before going out by itself, or -1 when it will not.
+	// Milliseconds before the next step or the out, or -1 when only by hand.
 	qint64 remainingMs(qint64 nowMs) const;
 
 private:

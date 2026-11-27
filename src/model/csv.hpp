@@ -21,11 +21,16 @@ struct ReadResult {
 };
 
 // The separator is the one of ',' ';' '\t' that appears most in the header, outside quotes.
-ReadResult parse(const QByteArray &data);
+// Without `header` every row is data and the columns are named col1, col2…
+ReadResult parse(const QByteArray &data, bool header = true);
 
 // A table from any reader (CSV, Excel): the first record is the header. Empty rows and unnamed,
 // empty columns at the end are dropped; unnamed or repeated columns get names of their own.
-ReadResult fromRecords(const QVector<QStringList> &records);
+ReadResult fromRecords(const QVector<QStringList> &records, bool header = true);
+
+// Whether a first row is made of column names: one of them is a usual one (Nome, Ruolo, Title…)
+// or a field the templates use. A sheet of names only ("Anna Corti") has no header.
+bool looksLikeHeader(const QStringList &columns, const QStringList &fields);
 
 // Keeps the ids of rows already in `list`: a row keeps its id when the value in its first column
 // is unchanged (and, among equal values, by order), so rundown items still point to the same row

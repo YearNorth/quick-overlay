@@ -80,6 +80,24 @@ int main()
 		check(csv::parse(csv::write(l, QLatin1Char(';'))).separator == QLatin1Char(';'), "write: semicolon");
 	}
 
+	{
+		// A sheet of names only, as Google gives it: no header.
+		const QByteArray names = "Anna Corti\nGiuseppe Guidi";
+		const auto withHeader = csv::parse(names);
+		check(!csv::looksLikeHeader(withHeader.columns, {"name", "role"}),
+		      "looksLikeHeader: names are not a header");
+		const auto r = csv::parse(names, false);
+		check(r.ok && r.columns == QStringList({"col1"}) && r.rows.size() == 2 &&
+			      r.rows[1][0] == QStringLiteral("Giuseppe Guidi"),
+		      "parse without header: every row is data");
+		check(csv::looksLikeHeader({"Nome", "Ruolo"}, {}) && csv::looksLikeHeader({" TITLE "}, {}) &&
+			      csv::looksLikeHeader({"Relatore principale", "Sala"}, {"sala"}),
+		      "looksLikeHeader: usual names, any case, and the templates' fields");
+		const auto wide = csv::parse("a\nb,c,d\n", false);
+		check(wide.columns.size() == 3 && wide.rows.size() == 2 && wide.rows[0] == QStringList({"a", "", ""}),
+		      "parse without header: as many columns as the widest row");
+	}
+
 	std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "OK", failures);
 	return failures ? 1 : 0;
 }

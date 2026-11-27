@@ -21,7 +21,7 @@ namespace quickoverlay::sources {
 
 QStringList xlsxSheets(const QByteArray &workbook, QString *error = nullptr);
 // The sheet by name, the first one when empty. The first row is the header, as in a CSV.
-csv::ReadResult readXlsx(const QByteArray &workbook, const QString &sheet = QString());
+csv::ReadResult readXlsx(const QByteArray &workbook, const QString &sheet = QString(), bool header = true);
 bool isXlsx(const QString &path);
 
 // ---- Links -------------------------------------------------------------------------------------

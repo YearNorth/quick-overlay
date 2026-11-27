@@ -26,9 +26,7 @@ Actions ChannelState::take(qint64 nowMs)
 	step_ = 0;
 	ready_ = otherSlot(onAir_);
 	readyCue_ = Cue();
-	outAt_ = -1;
-	if (onAirCue_.steps == 1)
-		armAutoOut(nowMs);
+	armAutoOut(nowMs); // The first step's time starts now.
 	return {action};
 }
 
@@ -39,9 +37,7 @@ Actions ChannelState::next(qint64 nowMs)
 	if (step_ + 1 >= onAirCue_.steps)
 		return clear();
 	++step_;
-	outAt_ = -1;
-	if (step_ == onAirCue_.steps - 1)
-		armAutoOut(nowMs);
+	armAutoOut(nowMs); // Each step has its own time, from when it shows.
 	return {{Action::ShowStep, onAir_, Slot::None, step_, onAirCue_.itemId}};
 }
 
@@ -62,9 +58,21 @@ Actions ChannelState::clear()
 
 Actions ChannelState::tick(qint64 nowMs)
 {
+	// Time over: on to the next step, or out after the last one, as Continue does.
 	if (outAt_ >= 0 && nowMs >= outAt_)
-		return clear();
+		return next(nowMs);
 	return {};
+}
+
+void ChannelState::retime(const Cue &c, qint64 nowMs)
+{
+	if (!isOnAir() || c.itemId != onAirCue_.itemId)
+		return;
+	onAirCue_.steps = qMax(1, c.steps);
+	onAirCue_.autoOutMs = qMax(0, c.autoOutMs);
+	// Fewer steps than the one shown: it is the last one now.
+	step_ = qMin(step_, onAirCue_.steps - 1);
+	armAutoOut(nowMs);
 }
 
 qint64 ChannelState::remainingMs(qint64 nowMs) const

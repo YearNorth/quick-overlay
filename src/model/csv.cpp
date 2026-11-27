@@ -30,7 +30,7 @@ QChar guessSeparator(const QString &text)
 }
 } // namespace
 
-ReadResult parse(const QByteArray &data)
+ReadResult parse(const QByteArray &data, bool header)
 {
 	ReadResult result;
 	QString text = QString::fromUtf8(data);
@@ -97,16 +97,23 @@ ReadResult parse(const QByteArray &data)
 	if (fieldStarted || !field.isEmpty() || !record.isEmpty())
 		endRecord();
 	const QChar separator = result.separator;
-	result = fromRecords(records);
+	result = fromRecords(records, header);
 	result.separator = separator;
 	return result;
 }
 
-ReadResult fromRecords(const QVector<QStringList> &records)
+ReadResult fromRecords(const QVector<QStringList> &records, bool header)
 {
 	ReadResult result;
 	// Rows left empty at the end, as spreadsheets save them, are not rows.
 	QVector<QStringList> kept = records;
+	if (!header) {
+		// No names in the file: every row is data, the columns are col1, col2…
+		qsizetype width = 0;
+		for (const auto &r : kept)
+			width = qMax(width, r.size());
+		kept.prepend(QStringList(QList<QString>(width)));
+	}
 	auto blank = [](const QStringList &r) {
 		for (const auto &v : r)
 			if (!v.trimmed().isEmpty())
@@ -149,6 +156,29 @@ ReadResult fromRecords(const QVector<QStringList> &records)
 	}
 	result.ok = true;
 	return result;
+}
+
+bool looksLikeHeader(const QStringList &columns, const QStringList &fields)
+{
+	// The names lists usually have, in Italian and English, and the templates' own fields.
+	static const QStringList known = {
+		QStringLiteral("nome"),      QStringLiteral("cognome"),     QStringLiteral("name"),
+		QStringLiteral("surname"),   QStringLiteral("ruolo"),       QStringLiteral("role"),
+		QStringLiteral("titolo"),    QStringLiteral("title"),       QStringLiteral("qualifica"),
+		QStringLiteral("azienda"),   QStringLiteral("company"),     QStringLiteral("ente"),
+		QStringLiteral("ora"),       QStringLiteral("orario"),      QStringLiteral("time"),
+		QStringLiteral("sessione"),  QStringLiteral("session"),     QStringLiteral("domanda"),
+		QStringLiteral("question"),  QStringLiteral("autore"),      QStringLiteral("author"),
+		QStringLiteral("messaggio"), QStringLiteral("message"),     QStringLiteral("relatore"),
+		QStringLiteral("speaker"),   QStringLiteral("sottotitolo"), QStringLiteral("subtitle"),
+		QStringLiteral("email"),
+	};
+	for (const auto &c : columns) {
+		const QString name = c.trimmed().toLower();
+		if (known.contains(name) || fields.contains(c.trimmed(), Qt::CaseInsensitive))
+			return true;
+	}
+	return false;
 }
 
 DataList toList(const ReadResult &read, const DataList &previous)

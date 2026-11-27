@@ -58,29 +58,49 @@ int main()
 		check(c.next(0).isEmpty(), "next: nothing on air, nothing to do");
 	}
 	{
-		// Auto out starts from the last step.
+		// Every step has its time: the next one shows by itself, and after the last one, out.
 		ChannelState c;
-		c.cue({"x", 2, 8000});
+		c.cue({"x", 3, 8000});
 		c.take(1000);
-		check(c.remainingMs(1000) == -1 && c.tick(100000).isEmpty(), "auto out: not before the last step");
-		c.next(5000);
-		check(c.remainingMs(6000) == 7000, "auto out: armed at the last step");
-		check(c.tick(12999).isEmpty() && is(c.tick(13000), Action::TakeOut, Slot::A), "auto out: on time");
-		check(!c.isOnAir() && c.remainingMs(20000) == -1 && c.tick(20000).isEmpty(), "auto out: once");
+		check(c.remainingMs(1000) == 8000 && !c.lastStep(), "timing: the first step's time starts at TAKE");
+		check(c.tick(8999).isEmpty(), "timing: not before its time");
+		const auto s2 = c.tick(9000);
+		check(s2.size() == 1 && s2[0].kind == Action::ShowStep && s2[0].step == 1 &&
+			      c.remainingMs(9000) == 8000,
+		      "timing: step 2 by itself, with a time of its own");
+		const auto manual = c.next(12000);
+		check(manual.size() == 1 && manual[0].step == 2 && c.lastStep() && c.remainingMs(12000) == 8000,
+		      "timing: Continue by hand starts the next step's time");
+		check(is(c.tick(20000), Action::TakeOut, Slot::A) && !c.isOnAir(), "timing: after the last step, out");
+		check(c.remainingMs(30000) == -1 && c.tick(30000).isEmpty(), "timing: once");
 	}
 	{
 		ChannelState c;
 		c.cue({"x", 1, 5000});
 		c.take(0);
-		check(c.remainingMs(1000) == 4000, "auto out: a single step arms at the take");
+		check(c.remainingMs(1000) == 4000, "timing: a single step goes out after its time");
 		c.cue({"y", 1, 0});
 		c.take(2000);
-		check(c.remainingMs(2000) == -1 && c.tick(10000).isEmpty(), "auto out: a new take cancels it");
+		check(c.remainingMs(2000) == -1 && c.tick(10000).isEmpty(), "timing: by hand, nothing by itself");
 		c.cue({"z", 1, 3000});
 		c.take(10000);
 		c.clear();
-		check(c.tick(20000).isEmpty(), "auto out: clear cancels it");
+		check(c.tick(20000).isEmpty(), "timing: clear cancels it");
 		check(c.remainingMs(99999) == -1 && c.remainingMs(0) == -1, "remaining: none when off air");
+	}
+	{
+		// The editor changes the title on air: its new timing applies now.
+		ChannelState c;
+		c.cue({"x", 3, 0});
+		c.take(0);
+		c.next(100);
+		c.next(200); // Step 3 of 3, by hand.
+		c.retime({"other", 1, 1000}, 300);
+		check(c.remainingMs(300) == -1, "retime: another item changes nothing");
+		c.retime({"x", 2, 4000}, 1000);
+		check(c.step() == 1 && c.lastStep() && c.remainingMs(1000) == 4000,
+		      "retime: fewer steps, a time from now");
+		check(is(c.tick(5000), Action::TakeOut, Slot::A), "retime: then out on the new time");
 	}
 	{
 		// Clear keeps what is ready.

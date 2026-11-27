@@ -10,6 +10,7 @@
 #include <QDialog>
 #include <QPointer>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -42,6 +43,7 @@ private:
 	QLineEdit *name_ = nullptr;
 	QLabel *source_ = nullptr;
 	QPushButton *reload_ = nullptr;
+	QCheckBox *header_ = nullptr;
 	QPushButton *removeList_ = nullptr;
 	QTableWidget *table_ = nullptr;
 	QPushButton *removeRows_ = nullptr;

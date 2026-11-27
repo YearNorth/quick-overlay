@@ -139,6 +139,16 @@ bool obs_module_load(void)
 		names.insert(key, QString::fromUtf8(
 					  obs_module_text((QByteArray("Theme.Preset.") + key.toLatin1()).constData())));
 	quickoverlay::setPresetThemeNames(names);
+	// The preset templates' names and fixed captions, in OBS's language too.
+	QHash<QString, QString> texts;
+	for (const auto &key : quickoverlay::presetTemplateKeys())
+		texts.insert(QStringLiteral("template.") + key,
+			     QString::fromUtf8(
+				     obs_module_text((QByteArray("Template.Preset.") + key.toLatin1()).constData())));
+	for (const char *label : {"label.next", "label.question"})
+		texts.insert(QString::fromLatin1(label),
+			     QString::fromUtf8(obs_module_text((QByteArray("Template.") + label).constData())));
+	quickoverlay::setPresetTemplateTexts(texts);
 	controller = new OverlayController;
 	renderer = new quickoverlay::OverlayRenderer(controller, controller);
 	QObject::connect(controller, &OverlayController::channelActions, renderer,
