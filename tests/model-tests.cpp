@@ -233,6 +233,7 @@ int main()
 			      added[0].channelId == channel && added[0].id != added[1].id,
 		      "itemsForRows: in the list's order, with the first template and channel");
 		check(p.itemsForRows("missing", {"x"}).isEmpty(), "itemsForRows: unknown list");
+		check(added[0].themeId == p.activeTheme()->id, "itemsForRows: every new row has a theme of its own");
 	}
 
 	// ---- The rundown as a table
@@ -306,7 +307,6 @@ int main()
 			      back.templates.first().layers[1].opacity == 100,
 		      "json: corners and opacity, defaults left out");
 		check(r.activeThemeId == p.activeThemeId, "json: active theme");
-		check(r.channels.first().transitionMs == 800, "json: channel transition length");
 	}
 
 	// ---- Robust reading

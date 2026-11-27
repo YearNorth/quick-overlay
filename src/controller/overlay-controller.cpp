@@ -62,6 +62,11 @@ OverlayController::OverlayController(QObject *parent) : QObject(parent)
 void OverlayController::loadProject(const Project &project)
 {
 	project_ = project;
+	// Every row has a theme of its own: a row saved before (or without one) gets the default.
+	if (const auto *theme = project_.activeTheme())
+		for (auto &it : project_.rundown)
+			if (!project_.theme(it.themeId))
+				it.themeId = theme->id;
 	channel_.reset();
 	selected_ = project_.rundown.isEmpty() ? -1 : 0;
 	updateTimer();
@@ -264,6 +269,10 @@ bool OverlayController::removeTheme(const QString &id)
 			project_.themes.removeAt(i);
 			if (project_.activeThemeId == id)
 				project_.activeThemeId = project_.themes.first().id;
+			// Its rows take the default theme.
+			for (auto &it : project_.rundown)
+				if (it.themeId == id)
+					it.themeId = project_.activeThemeId;
 			edited();
 			return true;
 		}
@@ -275,14 +284,6 @@ void OverlayController::setActiveTheme(const QString &id)
 	if (!project_.theme(id) || project_.activeThemeId == id)
 		return;
 	project_.activeThemeId = id;
-	edited();
-}
-
-void OverlayController::setTransitionMs(int ms)
-{
-	if (project_.channels.isEmpty() || project_.channels.first().transitionMs == ms)
-		return;
-	project_.channels.first().transitionMs = qBound(0, ms, 10000);
 	edited();
 }
 
@@ -582,7 +583,9 @@ void OverlayController::setItemTheme(const QString &itemId, const QString &theme
 {
 	for (auto &it : project_.rundown)
 		if (it.id == itemId && it.themeId != themeId) {
-			it.themeId = project_.theme(themeId) ? themeId : QString();
+			if (!project_.theme(themeId))
+				return;
+			it.themeId = themeId;
 			edited();
 		}
 }

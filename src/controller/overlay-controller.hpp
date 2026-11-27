@@ -75,7 +75,6 @@ public:
 	void editTheme(const Theme &theme); // Replaces the one with its id, or adds it.
 	bool removeTheme(const QString &id);
 	void setActiveTheme(const QString &id);
-	void setTransitionMs(int ms);
 	// Annulla in the editor: the project as it was, without touching what is on air.
 	void restoreProject(const Project &project);
 
@@ -93,7 +92,7 @@ public:
 	// when it is read again), a row's style and theme, columns.
 	void setItemValue(const QString &itemId, const QString &field, const QString &value);
 	void setItemTemplate(const QString &itemId, const QString &templateId);
-	void setItemTheme(const QString &itemId, const QString &themeId); // Empty: the event's.
+	void setItemTheme(const QString &itemId, const QString &themeId);
 	bool addColumn(const QString &name);
 	bool renameColumn(const QString &from, const QString &to);
 	bool removeColumn(const QString &field);

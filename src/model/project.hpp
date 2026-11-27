@@ -155,15 +155,16 @@ struct RundownItem {
 	// Own values: for items without a row, or corrections over the row's, kept when the source
 	// is read again.
 	QHash<QString, QString> values;
-	QString themeId; // Empty: the event's theme (the active one).
+	// The row's theme. Every row has one; an empty or unknown one (a row from an older version)
+	// reads as the default theme, the one the editor shows.
+	QString themeId;
 };
 
+// A channel's transitions last as long as OBS's (Scene Transitions → Duration), as EasyMatrix's
+// TAKE does: one duration for the whole suite.
 struct Channel {
 	QString id;
 	QString name;
-	// Length of the channel's transitions (TAKE, out, from one title to the next). A title has its
-	// own pace, so not OBS's scene transition duration.
-	int transitionMs = 800;
 };
 
 // ---- Project -----------------------------------------------------------------------------------

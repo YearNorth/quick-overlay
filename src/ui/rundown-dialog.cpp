@@ -8,6 +8,7 @@
 #include <obs-module.h>
 
 #include <QComboBox>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFrame>
@@ -40,7 +41,37 @@ QString fieldTitle(const QString &field)
 	return title == QString::fromUtf8(key) ? field : title;
 }
 
-enum Column { CheckColumn = 0, StyleColumn = 1, ThemeColumn = 2, FirstField = 3 };
+enum Column { NumberColumn = 0, CheckColumn = 1, StyleColumn = 2, ThemeColumn = 3, FirstField = 4 };
+
+// The rundown's table. Rows move by dragging their number (a column of its own, drawn by the same
+// grid as the cells, so the numbers line up with the rows): the drop tells where, the table moves
+// nothing itself, and the project's order comes back with the rebuild.
+class RundownTable final : public QTableWidget {
+public:
+	std::function<void(int from, int to)> moved;
+
+protected:
+	void startDrag(Qt::DropActions actions) override
+	{
+		// Only from the number column: elsewhere a drag selects, as in any table.
+		if (currentColumn() == NumberColumn)
+			QTableWidget::startDrag(actions);
+	}
+	void dropEvent(QDropEvent *event) override
+	{
+		const int from = currentRow();
+		const QModelIndex target = indexAt(event->position().toPoint());
+		int insert = rowCount();
+		if (target.isValid())
+			insert = dropIndicatorPosition() == QAbstractItemView::BelowItem ? target.row() + 1
+											 : target.row();
+		const int to = insert > from ? insert - 1 : insert;
+		event->setDropAction(Qt::IgnoreAction);
+		event->accept();
+		if (event->source() == this && from >= 0 && to >= 0 && to < rowCount() && from != to && moved)
+			moved(from, to);
+	}
+};
 
 // What the table shows, to rebuild it only when the project changed elsewhere.
 QByteArray signature(const Project &p)
@@ -79,8 +110,6 @@ QTableWidget { background: #1c1d23; gridline-color: #2d2f37; border: 1px solid #
 QTableWidget QComboBox { border: 0; border-radius: 0; background: transparent; padding: 0 4px; min-height: 0; }
 QHeaderView { background: #1c1d23; border: 0; }
 QHeaderView::section { background: #23242b; color: #a0a3b4; border: 0; border-right: 1px solid #2d2f37; border-bottom: 1px solid #3f424e; padding: 4px 6px; font-weight: 600; }
-QHeaderView::section:vertical { background: #1c1d23; color: #a0a3b4; font-weight: 400; border-right: 1px solid #2d2f37; border-bottom: 1px solid #2d2f37; padding: 0 8px; }
-QTableCornerButton::section { background: #23242b; border: 0; border-right: 1px solid #2d2f37; border-bottom: 1px solid #3f424e; }
 QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; border-color: #363842; }
 #toolbarSeparator { background: #3f424e; border: 0; margin: 4px 2px; }
 #toolbarLabel { color: #a0a3b4; }
@@ -126,18 +155,26 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 		top->addWidget(w);
 
 	// ---- Table
-	table_ = new QTableWidget;
+	auto *table = new RundownTable;
+	table_ = table;
+	table_->verticalHeader()->hide();
+	table_->setDragEnabled(true);
+	table_->setDragDropMode(QAbstractItemView::InternalMove);
+	table_->setDefaultDropAction(Qt::MoveAction);
+	table_->setDragDropOverwriteMode(false);
+	table_->setDropIndicatorShown(true);
+	table->moved = [this](int from, int to) {
+		QTimer::singleShot(0, controller_, [c = controller_, from, to] {
+			if (c)
+				c->moveRundownItem(from, to);
+		});
+	};
 	table_->setToolTip(text("Rundown.Table.Tip"));
 	table_->setSelectionBehavior(QAbstractItemView::SelectItems);
 	table_->setContextMenuPolicy(Qt::CustomContextMenu);
 	table_->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
 	table_->horizontalHeader()->setStretchLastSection(true);
 	table_->horizontalHeader()->setHighlightSections(false);
-	table_->verticalHeader()->setHighlightSections(false);
-	table_->verticalHeader()->setDefaultAlignment(Qt::AlignCenter);
-	// Rows are reordered by dragging their number.
-	table_->verticalHeader()->setSectionsMovable(true);
-	table_->verticalHeader()->setToolTip(text("Rundown.Order.Tip"));
 
 	auto *hint = new QLabel(text("Rundown.Hint"));
 	hint->setObjectName("muted");
@@ -213,7 +250,7 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 	connect(applyTheme_, &QComboBox::activated, this, [this](int index) {
 		if (index == 0 || !controller_)
 			return;
-		const QString id = applyTheme_->itemData(index).toString(); // Empty: the event's.
+		const QString id = applyTheme_->itemData(index).toString();
 		const QStringList items = checkedItems();
 		applyTheme_->setCurrentIndex(0);
 		QTimer::singleShot(0, this, [this, id, items] {
@@ -246,14 +283,6 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 		shown_.clear();
 		QTimer::singleShot(0, this, &RundownDialog::rebuild); // Its correction mark, after the edit.
 	});
-	connect(table_->verticalHeader(), &QHeaderView::sectionMoved, this, [this](int, int from, int to) {
-		if (!controller_)
-			return;
-		QTimer::singleShot(0, controller_, [c = controller_, from, to] {
-			if (c)
-				c->moveRundownItem(from, to);
-		});
-	});
 	connect(table_, &QTableWidget::currentCellChanged, this, [this] { refreshSelection(); });
 	connect(table_, &QWidget::customContextMenuRequested, this, &RundownDialog::showCellMenu);
 	connect(table_->horizontalHeader(), &QWidget::customContextMenuRequested, this, &RundownDialog::showColumnMenu);
@@ -269,8 +298,8 @@ QComboBox:disabled, QPushButton:disabled { color: #6e7180; background: #292a31; 
 
 QString RundownDialog::itemAt(int row) const
 {
-	const auto *header = table_->verticalHeaderItem(row);
-	return header ? header->data(Qt::UserRole).toString() : QString();
+	const auto *number = table_->item(row, NumberColumn);
+	return number ? number->data(Qt::UserRole).toString() : QString();
 }
 
 QStringList RundownDialog::checkedItems() const
@@ -318,7 +347,7 @@ void RundownDialog::rebuild()
 	table_->setRowCount(0); // Also forgets the rows' dragged order: the project's is the order.
 	table_->setColumnCount(FirstField + int(fields_.size()));
 	table_->setRowCount(int(project.rundown.size()));
-	QStringList titles{QString(), text("Rundown.Style"), text("Rundown.Theme")};
+	QStringList titles{QStringLiteral("#"), QString(), text("Rundown.Style"), text("Rundown.Theme")};
 	for (const auto &f : fields_)
 		titles.append(fieldTitle(f));
 	table_->setHorizontalHeaderLabels(titles);
@@ -333,7 +362,6 @@ void RundownDialog::rebuild()
 		applyStyle_->addItem(t.name, t.id);
 	applyTheme_->clear();
 	applyTheme_->addItem(text("Rundown.ApplyTheme"), QString());
-	applyTheme_->addItem(text("Rundown.EventTheme"), QString());
 	for (const auto &t : project.themes)
 		applyTheme_->addItem(t.name, t.id);
 
@@ -355,9 +383,14 @@ void RundownDialog::rebuild()
 	for (int row = 0; row < project.rundown.size(); ++row) {
 		const auto &it = project.rundown[row];
 		const QString id = it.id;
+		// The number: a cell like the others, a handle to drag the row.
 		auto *number = new QTableWidgetItem(QString::number(row + 1));
 		number->setData(Qt::UserRole, id);
-		table_->setVerticalHeaderItem(row, number);
+		number->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+		number->setTextAlignment(Qt::AlignCenter);
+		number->setForeground(look::muted);
+		number->setToolTip(text("Rundown.Order.Tip"));
+		table_->setItem(row, NumberColumn, number);
 
 		auto *check = new QTableWidgetItem;
 		check->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
@@ -374,10 +407,11 @@ void RundownDialog::rebuild()
 			later([this, id, tpl] { controller_->setItemTemplate(id, tpl); });
 		});
 		auto *theme = combo();
-		theme->addItem(text("Rundown.EventTheme"), QString());
 		for (const auto &t : project.themes)
 			theme->addItem(t.name, t.id);
-		theme->setCurrentIndex(qMax(0, theme->findData(it.themeId)));
+		// Every row has a theme of its own (themeFor: the default one for an old row without).
+		const auto *rowTheme = project.themeFor(it);
+		theme->setCurrentIndex(qMax(0, theme->findData(rowTheme ? rowTheme->id : QString())));
 		table_->setCellWidget(row, ThemeColumn, theme);
 		connect(theme, &QComboBox::activated, this, [this, theme, id, later](int index) {
 			const QString themeId = theme->itemData(index).toString();
@@ -408,10 +442,11 @@ void RundownDialog::rebuild()
 			table_->setItem(row, FirstField + c, cell);
 		}
 	}
+	table_->setColumnWidth(NumberColumn, 36);
 	table_->setColumnWidth(CheckColumn, 32);
 	table_->resizeColumnToContents(StyleColumn);
 	table_->resizeColumnToContents(ThemeColumn);
-	// Style and theme wide enough for their names ("Tema dell'evento").
+	// Style and theme wide enough for their names.
 	table_->setColumnWidth(StyleColumn, qMax(table_->columnWidth(StyleColumn), 150));
 	table_->setColumnWidth(ThemeColumn, qMax(table_->columnWidth(ThemeColumn), 160));
 	for (int c = FirstField; c < table_->columnCount(); ++c)
@@ -490,6 +525,9 @@ void RundownDialog::addRow()
 			  : project.templates.isEmpty() ? QString()
 							: project.templates.first().id;
 	item.channelId = project.channels.isEmpty() ? QString() : project.channels.first().id;
+	// The theme of the row it follows, else the default one.
+	const auto *theme = previous ? project.themeFor(*previous) : project.activeTheme();
+	item.themeId = theme ? theme->id : QString();
 	controller_->addRundownItem(item, at);
 	rebuild();
 	focusItem(item.id);

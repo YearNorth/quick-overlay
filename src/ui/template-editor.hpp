@@ -20,6 +20,7 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QFontComboBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -109,12 +110,13 @@ private:
 	QAbstractButton *italic_ = nullptr;
 	QSpinBox *radius_ = nullptr;
 	QSpinBox *opacity_ = nullptr;
+	QLabel *radiusLabel_ = nullptr;
+	QFormLayout *layerForm_ = nullptr; // Its rows follow the chosen layer's kind.
 	QWidget *imageRow_ = nullptr;
 	QLineEdit *imagePath_ = nullptr;
 	QCheckBox *useThemeLogo_ = nullptr;
 	QSpinBox *fromStep_ = nullptr;
 	QSpinBox *untilStep_ = nullptr;
-	QSpinBox *transitionMs_ = nullptr;
 	// Theme.
 	QComboBox *themes_ = nullptr;
 	QLineEdit *themeName_ = nullptr;

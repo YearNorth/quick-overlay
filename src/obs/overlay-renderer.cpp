@@ -132,8 +132,8 @@ void OverlayRenderer::apply(const Actions &actions)
 
 void OverlayRenderer::transitionTo(obs_source_t *destination)
 {
-	const Project &project = controller_->project();
-	const uint32_t ms = project.channels.isEmpty() ? 800u : uint32_t(project.channels.first().transitionMs);
+	// OBS's transition duration, read at every TAKE, as EasyMatrix's TAKE does.
+	const uint32_t ms = uint32_t(qMax(0, obs_frontend_get_transition_duration()));
 	destination_ = destination;
 	if (ms == 0 || !obs_transition_start(transition_, OBS_TRANSITION_MODE_AUTO, ms, destination)) {
 		obs_transition_set(transition_, destination);

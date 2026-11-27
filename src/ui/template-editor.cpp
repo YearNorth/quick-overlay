@@ -227,6 +227,7 @@ QListWidget::item { padding: 1px 4px; }
 	// The selected layer, a property per line.
 	layerBox_ = new QWidget;
 	auto *lf = form();
+	layerForm_ = lf;
 	layerBox_->setLayout(lf);
 	layerName_ = new QLineEdit;
 	x_ = number(-8000, 16000, QStringLiteral("X "), QString(), text("Editor.Position"));
@@ -270,7 +271,8 @@ QListWidget::item { padding: 1px 4px; }
 	colorLine->setStretch(0, 1);
 	colorRow_ = wrap(colorLine);
 	lf->addRow(label(text("Editor.Color")), colorRow_);
-	auto *lookRow = row({label(text("Editor.Radius")), radius_, label(text("Editor.Opacity")), opacity_});
+	radiusLabel_ = label(text("Editor.Radius"));
+	auto *lookRow = row({radiusLabel_, radius_, label(text("Editor.Opacity")), opacity_});
 	lookRow->setStretch(1, 1);
 	lookRow->setStretch(3, 1);
 	lf->addRow(label(text("Editor.Look")), lookRow);
@@ -299,12 +301,6 @@ QListWidget::item { padding: 1px 4px; }
 	tp->addWidget(section(text("Editor.Layer")));
 	tp->addWidget(layerBox_);
 
-	transitionMs_ = number(0, 10000, QString(), QStringLiteral(" ms"), text("Editor.Transition.Tip"));
-	transitionMs_->setSingleStep(100);
-	auto *channelForm = form();
-	channelForm->addRow(label(text("Editor.Transition")), transitionMs_);
-	tp->addWidget(section(text("Editor.Channel")));
-	tp->addLayout(channelForm);
 	tp->addStretch(1);
 
 	// ---- Theme tab
@@ -553,10 +549,6 @@ QListWidget::item { padding: 1px 4px; }
 	});
 	connect(untilStep_, &QSpinBox::valueChanged, this,
 		[this](int v) { editLayer([&](Layer &l) { l.untilStep = v == 0 ? -1 : qMax(l.fromStep, v - 1); }); });
-	connect(transitionMs_, &QSpinBox::valueChanged, this, [this](int v) {
-		if (!updating_ && controller_)
-			controller_->setTransitionMs(v);
-	});
 
 	// ---- Preview
 	connect(preview_, &TemplatePreview::layerSelected, this, [this](const QString &id) {
@@ -843,8 +835,6 @@ void TemplateEditor::refreshTemplate(bool preferReady)
 	layerUp_->setEnabled(currentLayer() && t && t->layers.last().id != layerId_);
 	layerDown_->setEnabled(currentLayer() && t && t->layers.first().id != layerId_);
 	layerRemove_->setEnabled(currentLayer() != nullptr);
-	if (!project.channels.isEmpty())
-		transitionMs_->setValue(project.channels.first().transitionMs);
 
 	// The data the preview fills the template with: what is ready, the rundown items using this
 	// template, or the field names.
@@ -882,6 +872,16 @@ void TemplateEditor::refreshLayer()
 		const bool hasText = l->kind == LayerKind::Text || l->kind == LayerKind::Qr;
 		text_->setEnabled(hasText);
 		setText(text_, hasText ? l->text : QString());
+		// Only what the layer's kind has: a text has a text, a colour and a font; a colour a colour
+		// and corners; an image a file and corners. Opacity and steps for every kind.
+		const bool isText = l->kind == LayerKind::Text || l->kind == LayerKind::Qr;
+		const bool isImage = l->kind == LayerKind::Image;
+		layerForm_->setRowVisible(text_, isText);
+		layerForm_->setRowVisible(colorRow_, !isImage);
+		layerForm_->setRowVisible(fontRows_, l->kind == LayerKind::Text);
+		layerForm_->setRowVisible(imageRow_, isImage);
+		radiusLabel_->setVisible(!isText);
+		radius_->setVisible(!isText);
 		colorRow_->setEnabled(l->kind != LayerKind::Image);
 		const bool themeColor = l->color.startsWith(QLatin1String(themeRefPrefix));
 		colorRef_->setCurrentIndex(themeColor ? qMax(0, colorRef_->findData(l->color))

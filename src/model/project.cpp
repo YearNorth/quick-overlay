@@ -497,6 +497,7 @@ QVector<RundownItem> Project::itemsForRows(const QString &listId, const QStringL
 			    : templates.isEmpty()    ? QString()
 						     : templates.first().id;
 	const QString channel = channels.isEmpty() ? QString() : channels.first().id;
+	const QString theme = activeTheme() ? activeTheme()->id : QString();
 	// In the list's order, whatever the order of the ids.
 	for (const auto &r : l->rows)
 		if (rowIds.contains(r.id)) {
@@ -506,6 +507,7 @@ QVector<RundownItem> Project::itemsForRows(const QString &listId, const QStringL
 			it.channelId = channel;
 			it.listId = listId;
 			it.rowId = r.id;
+			it.themeId = theme;
 			items.append(it);
 		}
 	return items;
@@ -702,7 +704,7 @@ QByteArray Project::toJson() const
 
 	QJsonArray channelsJson;
 	for (const auto &c : channels)
-		channelsJson.append(QJsonObject{{"id", c.id}, {"name", c.name}, {"transitionMs", c.transitionMs}});
+		channelsJson.append(QJsonObject{{"id", c.id}, {"name", c.name}});
 	root.insert("channels", channelsJson);
 	if (!extraColumns.isEmpty())
 		root.insert("columns", stringArray(extraColumns));
@@ -775,7 +777,6 @@ Project Project::fromJson(const QByteArray &json)
 
 	p.channels = readList<Channel>(root.value("channels"), [](const QJsonObject &o, Channel &c) {
 		c.name = o.value("name").toString();
-		c.transitionMs = qBound(0, o.value("transitionMs").toInt(800), 10000);
 		return true;
 	});
 
@@ -794,7 +795,7 @@ Project Project::fromJson(const QByteArray &json)
 
 	// Every project has a channel to play on; the defaults only fill what is missing.
 	if (p.channels.isEmpty())
-		p.channels.append({newId(), QStringLiteral("1"), 800});
+		p.channels.append({newId(), QStringLiteral("1")});
 	if (p.themes.isEmpty())
 		p.themes.append(defaultTheme(QStringLiteral("Default")));
 	if (!p.theme(p.activeThemeId))
@@ -808,7 +809,7 @@ Project Project::defaults()
 	for (const auto &key : presetThemeKeys())
 		p.themes.append(presetTheme(key));
 	p.activeThemeId = p.themes.first().id;
-	p.channels.append({newId(), QStringLiteral("1"), 800});
+	p.channels.append({newId(), QStringLiteral("1")});
 	for (const auto &key : presetTemplateKeys())
 		p.templates.append(presetTemplate(key));
 	return p;
