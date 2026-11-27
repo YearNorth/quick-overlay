@@ -16,9 +16,10 @@ class OverlayController;
 class RundownDialog;
 class TemplateEditor;
 
-// The panel puts on air, as EasyMatrix's: what is on air and what is ready, the rundown (dragged to
-// reorder; double click or right click opens the Scaletta on that row), and the operator's commands
-// from left to right: Precedente, Prossimo, TAKE (Aggiorna on the title on air), Continue, Clear.
+// The panel puts on air, as EasyMatrix's: the rundown, with a red dot on what is on air and an
+// orange one on what is ready (dragged to reorder; double click or right click opens the Scaletta
+// on that row), and the operator's commands from left to right: Precedente, Prossimo, the step on
+// air and its time, TAKE, Continue, Clear.
 // In the header: information, the Scaletta (what and when), the editor (how it looks). No video inside it: as EasyMatrix found, a native view in a dock is not
 // reliable in OBS; the preview is in the editor, a window of its own.
 class OverlayDock : public QWidget {
@@ -43,10 +44,7 @@ private:
 	QPointer<TemplateEditor> editor_;
 	QPointer<RundownDialog> lists_;
 	QString takeTip_;
-	QWidget *dot_ = nullptr;
-	QLabel *onAir_ = nullptr;
-	QLabel *countdown_ = nullptr;
-	QLabel *ready_ = nullptr;
+	QLabel *countdown_ = nullptr; // The step on air and its time, between the commands.
 	QListWidget *rundown_ = nullptr;
 	QPushButton *previous_ = nullptr;
 	QPushButton *next_ = nullptr;

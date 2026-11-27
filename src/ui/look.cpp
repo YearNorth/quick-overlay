@@ -67,11 +67,6 @@ QDoubleSpinBox, QFontComboBox { background: #2d2f37; color: #e9eaf0; border: 1px
 QDoubleSpinBox:focus { border-color: #4c7fe0; }
 QWidget:disabled QLabel { color: #6e7180; }
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }
-#statusDot { border-radius: 4px; background: transparent; border: 1px solid #4a4d5a; }
-#statusDot[state="ready"] { background: #e8930f; border-color: #e8930f; }
-#statusDot[state="onAir"] { background: #e0393a; border-color: #e0393a; }
-#onAirLabel { font-weight: 600; }
-#onAirLabel[state="off"] { color: #6e7180; font-weight: 500; }
 #countdown { color: #e8930f; font-weight: 600; }
 #notice, #muted { color: #a0a3b4; font-size: 11px; }
 )");

@@ -43,29 +43,6 @@ QIcon stateMark(const QColor &color)
 	return QIcon(pixmap);
 }
 
-// A label that never widens the panel: a long title is shortened with "…", whole in the tooltip.
-class ElidedLabel : public QLabel {
-public:
-	using QLabel::QLabel;
-	void setFullText(const QString &text)
-	{
-		setText(text);
-		setToolTip(text);
-	}
-	QSize minimumSizeHint() const override { return QSize(0, QLabel::minimumSizeHint().height()); }
-	QSize sizeHint() const override { return QSize(0, QLabel::sizeHint().height()); }
-
-protected:
-	void paintEvent(QPaintEvent *) override
-	{
-		QPainter painter(this);
-		const QRect area = contentsRect();
-		painter.setPen(palette().color(foregroundRole()));
-		painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft,
-				 fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
-	}
-};
-
 // The Scaletta and the editor: utility windows that stay above OBS's window, so a click in the
 // panel during the show does not send them behind it.
 Qt::WindowFlags utilityWindowFlags()
@@ -91,34 +68,18 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	column->setContentsMargins(8, 6, 8, 8);
 	column->setSpacing(6);
 
-	// What is on air, how long before it goes out by itself, and the panel's own commands.
+	// The panel's own commands, on the right. What is on air and what is ready: the rundown's dots.
 	auto *header = new QHBoxLayout;
 	header->setSpacing(6);
-	dot_ = new QWidget(this);
-	dot_->setObjectName("statusDot");
-	dot_->setFixedSize(8, 8);
-	onAir_ = new ElidedLabel(this);
-	onAir_->setObjectName("onAirLabel");
-	onAir_->setTextFormat(Qt::PlainText);
-	countdown_ = new QLabel(this);
-	countdown_->setObjectName("countdown");
-	countdown_->setToolTip(text("Dock.Countdown.Tip"));
-	// From the left: information, read a file, lists, editor.
+	// From the left: information, the Scaletta, the editor.
 	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
 	auto *lists = look::iconButton(look::icon::lists, text("Dock.Lists.Tip"), QStringLiteral("L"));
 	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
-	header->addWidget(dot_);
-	header->addWidget(onAir_, 1);
-	header->addWidget(countdown_);
+	header->addStretch(1);
 	header->addWidget(about);
 	header->addWidget(lists);
 	header->addWidget(editor);
 	column->addLayout(header);
-
-	ready_ = new ElidedLabel(this);
-	ready_->setObjectName("muted");
-	ready_->setTextFormat(Qt::PlainText);
-	column->addWidget(ready_);
 
 	rundown_ = new QListWidget(this);
 	rundown_->setToolTip(text("Dock.Rundown.Tip"));
@@ -141,8 +102,14 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	take_->setObjectName("take");
 	takeTip_ = text("Dock.Take.Tip").arg(takeKeys().toString(QKeySequence::NativeText));
 	take_->setToolTip(takeTip_);
+	// Between choosing and TAKE: the step on air and its time ("1/3 · » 6,5 s").
+	countdown_ = new QLabel(this);
+	countdown_->setObjectName("countdown");
+	countdown_->setAlignment(Qt::AlignCenter);
 	commands->addWidget(previous_);
 	commands->addWidget(next_);
+	commands->addStretch(1);
+	commands->addWidget(countdown_);
 	commands->addStretch(1);
 	commands->addWidget(take_);
 	commands->addWidget(continue_);
@@ -232,33 +199,23 @@ void OverlayDock::refresh()
 		rundown_->setCurrentRow(controller_->selected());
 	}
 
-	auto titleOf = [&project](const QString &id) {
-		const auto *item = project.item(id);
-		return item ? project.titleOf(*item) : QString();
-	};
-	if (channel.isOnAir()) {
-		QString title = titleOf(channel.onAirItem());
-		if (channel.steps() > 1)
-			title += QStringLiteral("  ·  ") +
-				 text("Dock.Step").arg(channel.step() + 1).arg(channel.steps());
-		static_cast<ElidedLabel *>(onAir_)->setFullText(title);
-		look::setStyleProperty(onAir_, "state", QStringLiteral("on"));
-		look::setStyleProperty(dot_, "state", QStringLiteral("onAir"));
-	} else {
-		static_cast<ElidedLabel *>(onAir_)->setFullText(text("Dock.NothingOnAir"));
-		look::setStyleProperty(onAir_, "state", QStringLiteral("off"));
-		look::setStyleProperty(dot_, "state", channel.hasReady() ? QStringLiteral("ready") : QString());
+	// The step on air, when the title has more than one, and the time before the next step or
+	// the exit: "1/3 · » 6,5 s", "3/3 · 2,0 s", "6,5 s".
+	QStringList parts;
+	QStringList tips;
+	if (channel.isOnAir() && channel.steps() > 1) {
+		parts.append(QStringLiteral("%1/%2").arg(channel.step() + 1).arg(channel.steps()));
+		tips.append(text("Dock.Step").arg(channel.step() + 1).arg(channel.steps()));
 	}
-	const qint64 remaining = channel.remainingMs(controller_->now());
-	countdown_->setVisible(remaining >= 0);
+	const qint64 remaining = channel.isOnAir() ? channel.remainingMs(controller_->now()) : -1;
 	if (remaining >= 0) {
-		// "» 3,2 s": the next step in that time; "3,2 s": the graphic goes out.
 		const QString time = QLocale().toString(remaining / 1000.0, 'f', 1) + QStringLiteral(" s");
-		countdown_->setText(channel.lastStep() ? time : QStringLiteral("» ") + time);
-		countdown_->setToolTip(text(channel.lastStep() ? "Dock.Countdown.Tip" : "Dock.Countdown.Step.Tip"));
+		parts.append(channel.lastStep() ? time : QStringLiteral("» ") + time);
+		tips.append(text(channel.lastStep() ? "Dock.Countdown.Tip" : "Dock.Countdown.Step.Tip"));
 	}
-	static_cast<ElidedLabel *>(ready_)->setFullText(
-		channel.hasReady() ? text("Dock.Ready").arg(titleOf(channel.readyItem())) : text("Dock.NothingReady"));
+	countdown_->setText(parts.join(QStringLiteral(" · ")));
+	countdown_->setToolTip(tips.join(QLatin1Char('\n')));
+	countdown_->setVisible(!parts.isEmpty());
 
 	const bool hasItems = !project.rundown.isEmpty();
 	previous_->setEnabled(controller_->selected() > 0);
