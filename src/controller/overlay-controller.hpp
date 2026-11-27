@@ -42,7 +42,8 @@ public:
 	void previous();
 	void next();
 
-	// TAKE: the selected item goes on air, and the selection moves to the next item.
+	// TAKE: the selected item goes on air, and the selection moves to the next item. On the title
+	// already on air: it is updated where it is (Refresh).
 	void take();
 	void continueStep();
 	void clear();
@@ -75,16 +76,26 @@ public:
 	// Annulla in the editor: the project as it was, without touching what is on air.
 	void restoreProject(const Project &project);
 
-	// Lists. Removing rows or a list removes their rundown items too.
+	// Lists (the sources behind the rundown). Removing rows or a list removes their items too.
 	void editList(const DataList &list); // Replaces the one with its id, or adds it.
 	void removeList(const QString &listId);
 	void removeRows(const QString &listId, const QStringList &rowIds);
-	// Rundown items for these rows, at the end of the rundown.
-	void addToRundown(const QString &listId, const QStringList &rowIds);
+	// Every list read from a file or a link, read again. False with the last error.
+	bool reloadAll(QString *error);
 
 	// Rundown.
 	void addRundownItem(const RundownItem &item, int at = -1); // -1: after the selection.
 	void editRundownItem(const RundownItem &item);
+	// The rundown as a table (the Scaletta window): a cell (a correction over the source, kept
+	// when it is read again), a row's style and theme, a style or theme for every row, columns.
+	void setItemValue(const QString &itemId, const QString &field, const QString &value);
+	void setItemTemplate(const QString &itemId, const QString &templateId);
+	void setItemTheme(const QString &itemId, const QString &themeId); // Empty: the event's.
+	void setAllTemplates(const QString &templateId);
+	void setEventTheme(const QString &themeId); // And every row back to the event's theme.
+	bool addColumn(const QString &name);
+	bool renameColumn(const QString &from, const QString &to);
+	bool removeColumn(const QString &field);
 	void removeRundownItem(const QString &id);
 	void duplicateRundownItem(const QString &id);
 	void moveRundownItem(int from, int to);
@@ -113,9 +124,9 @@ private:
 	void keepSelection(const QString &itemId);
 	QString selectedId() const;
 	Cue cueFor(const RundownItem &item) const;
-	// Puts a list just read into the project: a known one (same id) keeps its ids; with
-	// `addToRundown` its new rows go to the end of the rundown, and rows gone leave it.
-	void adopt(const DataList &previous, const csv::ReadResult &read, bool addToRundown);
+	// Puts a list just read into the project: a known one (same id) keeps its ids; rows new in
+	// the source go to the end of the rundown, rows gone from it leave it.
+	void adopt(const DataList &previous, const csv::ReadResult &read);
 	void fetch(const QString &link, const QString &listId);
 
 	Project project_ = Project::defaults();

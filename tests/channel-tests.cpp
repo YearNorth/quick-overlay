@@ -95,12 +95,38 @@ int main()
 		c.take(0);
 		c.next(100);
 		c.next(200); // Step 3 of 3, by hand.
-		c.retime({"other", 1, 1000}, 300);
-		check(c.remainingMs(300) == -1, "retime: another item changes nothing");
-		c.retime({"x", 2, 4000}, 1000);
-		check(c.step() == 1 && c.lastStep() && c.remainingMs(1000) == 4000,
-		      "retime: fewer steps, a time from now");
-		check(is(c.tick(5000), Action::TakeOut, Slot::A), "retime: then out on the new time");
+		check(c.retime({"other", 1, 1000}, 300).isEmpty() && c.remainingMs(300) == -1,
+		      "retime: another item changes nothing");
+		const auto shown = c.retime({"x", 2, 4000}, 1000);
+		check(shown.size() == 1 && shown[0].kind == Action::ShowStep && shown[0].step == 1 && c.lastStep() &&
+			      c.remainingMs(1000) == 4000,
+		      "retime: fewer steps show the last one, a time from now");
+		check(c.retime({"x", 2, 4000}, 3000).isEmpty() && c.remainingMs(3000) == 2000,
+		      "retime: same time and steps (a text edited) keep the running time");
+		check(is(c.tick(5000), Action::TakeOut, Slot::A), "retime: then out on the time");
+	}
+	{
+		// TAKE on the title on air: updated in the other instance, at the same step.
+		ChannelState c;
+		c.cue({"x", 3, 8000});
+		c.take(0);
+		c.next(1000); // Step 2, its time from 1000.
+		check(c.refresh({"other", 3, 8000}, 2000).isEmpty(), "refresh: only the title on air");
+		const auto r = c.refresh({"x", 3, 8000}, 2000);
+		check(r.size() == 1 && r[0].kind == Action::Refresh && r[0].slot == Slot::B && r[0].from == Slot::A &&
+			      r[0].step == 1,
+		      "refresh: to the free instance, at the step shown");
+		check(c.onAirSlot() == Slot::B && c.step() == 1 && c.remainingMs(2000) == 7000,
+		      "refresh: same timing keeps the running time");
+		c.refresh({"x", 2, 3000}, 4000);
+		check(c.onAirSlot() == Slot::A && c.remainingMs(4000) == 3000 && c.lastStep(),
+		      "refresh: new timing starts again");
+		// Something ready (the next item) moves to the instance that left.
+		c.cue({"y", 1, 0});
+		const auto withReady = c.refresh({"x", 2, 3000}, 5000);
+		check(withReady.size() == 2 && withReady[1].kind == Action::Prepare && withReady[1].slot == Slot::A &&
+			      c.readySlot() == Slot::A && c.onAirSlot() == Slot::B,
+		      "refresh: what was ready is prepared again in the other instance");
 	}
 	{
 		// Clear keeps what is ready.

@@ -24,13 +24,13 @@ public:
 	PreviewScene(const PreviewScene &) = delete;
 	PreviewScene &operator=(const PreviewScene &) = delete;
 
-	void build(const Project &project, const OverlayTemplate &tpl, const QHash<QString, QString> &values, int step);
+	void build(const Project &project, const OverlayTemplate &tpl, const QHash<QString, QString> &values, int step,
+		   const Theme *theme = nullptr);
 	obs_source_t *source() const { return obs_scene_get_source(scene_); }
 
 private:
 	obs_scene_t *scene_ = nullptr;
 	layers::SourceCache shared_;
-	layers::SourceCache own_;
 };
 
 class TemplatePreview final : public RenderSurface {

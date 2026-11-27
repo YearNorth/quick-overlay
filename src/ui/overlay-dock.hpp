@@ -13,11 +13,13 @@ class QPushButton;
 namespace quickoverlay {
 
 class OverlayController;
+class RundownDialog;
 class TemplateEditor;
 
-// The panel, as EasyMatrix's: what is on air and what is ready, the rundown (dragged to reorder,
-// right click to edit), and the operator's commands from left to right: Precedente, Prossimo, TAKE,
-// Continue, Clear. No video inside it: as EasyMatrix found, a native view in a dock is not
+// The panel puts on air, as EasyMatrix's: what is on air and what is ready, the rundown (dragged to
+// reorder; double click or right click opens the Scaletta on that row), and the operator's commands
+// from left to right: Precedente, Prossimo, TAKE (Aggiorna on the title on air), Continue, Clear.
+// In the header: information, the Scaletta (what and when), the editor (how it looks). No video inside it: as EasyMatrix found, a native view in a dock is not
 // reliable in OBS; the preview is in the editor, a window of its own.
 class OverlayDock : public QWidget {
 	Q_OBJECT
@@ -30,21 +32,18 @@ public:
 private:
 	void refresh();
 	void rebuildRundown();
-	void importCsv();
-	void importFile();
-	void importLink();
 	void showAbout();
 	void showEditor();
-	void showLists();
+	RundownDialog *showLists(); // The Scaletta window.
 	void showRundownMenu(const QPoint &at);
 	void editItem(const QString &itemId);
 	void newItem();
 
 	QPointer<OverlayController> controller_;
 	QPointer<TemplateEditor> editor_;
-	QPointer<QDialog> lists_;
+	QPointer<RundownDialog> lists_;
+	QString takeTip_;
 	QWidget *dot_ = nullptr;
-	QPushButton *import_ = nullptr;
 	QLabel *onAir_ = nullptr;
 	QLabel *countdown_ = nullptr;
 	QLabel *ready_ = nullptr;

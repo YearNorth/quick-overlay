@@ -152,8 +152,10 @@ struct RundownItem {
 	QString channelId;
 	QString listId; // With rowId: the data come from that row.
 	QString rowId;
-	QHash<QString, QString> values; // Own values: for items without a row, or over the row's.
-	int autoOutMs = -1;             // -1 = the template's.
+	// Own values: for items without a row, or corrections over the row's, kept when the source
+	// is read again.
+	QHash<QString, QString> values;
+	QString themeId; // Empty: the event's theme (the active one).
 };
 
 struct Channel {
@@ -175,6 +177,8 @@ struct Project {
 	QVector<DataList> lists;
 	QVector<RundownItem> rundown;
 	QVector<Channel> channels;
+	// Columns of the rundown the operator added, beyond the templates' fields.
+	QStringList extraColumns;
 
 	const Theme *theme(const QString &id) const;
 	const Theme *activeTheme() const;
@@ -187,11 +191,29 @@ struct Project {
 	QHash<QString, QString> valuesFor(const RundownItem &item) const;
 	// What the operator reads in the rundown: the label, else the first non-empty value, else the template.
 	QString titleOf(const RundownItem &item) const;
+	// The values from the item's list row alone, without its corrections.
+	QHash<QString, QString> sourceValuesFor(const RundownItem &item) const;
+	// The item's own theme, else the event's.
+	const Theme *themeFor(const RundownItem &item) const;
 	// The theme reference resolved: "theme:primary" → "#…", a literal colour unchanged, unknown → empty.
-	QString resolveColor(const QString &color) const;
-	FontSpec resolveFont(const Layer &layer) const;
-	// Auto out of an item: its own, else the template's; 0 = by hand.
+	// Without a theme: the event's.
+	QString resolveColor(const QString &color, const Theme *theme = nullptr) const;
+	FontSpec resolveFont(const Layer &layer, const Theme *theme = nullptr) const;
+	// How long each step of an item stays on air: its template's; 0 = by hand.
 	int autoOutFor(const RundownItem &item) const;
+
+	// ---- The rundown as a table: one row per item, one column per field.
+	// The columns: the fields of the templates the rundown uses, in their order, then the ones
+	// the operator added, then any other value an item has.
+	QStringList rundownFields() const;
+	bool fieldInUse(const QString &field) const; // A template uses it: it cannot be removed.
+	// A cell written by the operator. For an item with a list row it is a correction, kept over
+	// the row's value; writing the row's value back (or nothing) removes the correction.
+	bool setItemValue(const QString &itemId, const QString &field, const QString &value);
+	// A column renamed everywhere: templates' {fields}, items' values, lists' columns.
+	bool renameField(const QString &from, const QString &to);
+	// A column the templates do not use: gone from the added columns and the items' values.
+	bool removeField(const QString &field);
 
 	// Rundown and lists, keeping each other consistent: a removed row or list takes its rundown
 	// items with it, so the rundown never shows an item that lost its data.

@@ -27,6 +27,8 @@ struct Action {
 		TakeIn,   // Transition from `from` (None: from nothing) to `slot`, which goes on air.
 		ShowStep, // Transition `slot` to step `step` (Continue).
 		TakeOut,  // Transition from `slot` to nothing.
+		Refresh,  // Fill `slot` with `itemId` at step `step` and transition from `from` to it: the
+			  // title on air, updated (TAKE on it), without starting again.
 	};
 	Kind kind;
 	Slot slot = Slot::None;
@@ -64,9 +66,14 @@ public:
 	// The next step, or out, once the step's time is over. Call it often (the panel does, ten
 	// times a second).
 	Actions tick(qint64 nowMs);
-	// The title on air changed in the editor (steps, time): its new values apply now, and the
-	// current step's time starts again. Nothing for another item.
-	void retime(const Cue &cue, qint64 nowMs);
+	// The title on air changed in the editor or the rundown: its steps and time apply now. The
+	// step's time starts again only when the time or the steps changed; with fewer steps than the
+	// one shown, the last one shows (a ShowStep). Nothing for another item.
+	Actions retime(const Cue &cue, qint64 nowMs);
+	// TAKE on the title on air: the free instance gets it as it is now (look, data, steps) at the
+	// step shown, and a transition goes to it. The step keeps its time unless the time or the
+	// steps changed. What was ready is prepared again in the instance that left.
+	Actions refresh(const Cue &cue, qint64 nowMs);
 	// Whether the time running out ends the graphic (last step) or shows the next step.
 	bool lastStep() const { return step_ + 1 >= onAirCue_.steps; }
 	// Forgets everything without actions: a new collection, or OBS closing.

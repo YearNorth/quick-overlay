@@ -64,15 +64,41 @@ Actions ChannelState::tick(qint64 nowMs)
 	return {};
 }
 
-void ChannelState::retime(const Cue &c, qint64 nowMs)
+Actions ChannelState::retime(const Cue &c, qint64 nowMs)
 {
 	if (!isOnAir() || c.itemId != onAirCue_.itemId)
-		return;
+		return {};
+	const int steps = qMax(1, c.steps);
+	const int autoOut = qMax(0, c.autoOutMs);
+	const bool timing = steps != onAirCue_.steps || autoOut != onAirCue_.autoOutMs;
+	onAirCue_.steps = steps;
+	onAirCue_.autoOutMs = autoOut;
+	if (timing)
+		armAutoOut(nowMs);
+	if (step_ <= steps - 1)
+		return {};
+	step_ = steps - 1; // Fewer steps than the one shown: the last one shows.
+	return {{Action::ShowStep, onAir_, Slot::None, step_, onAirCue_.itemId}};
+}
+
+Actions ChannelState::refresh(const Cue &c, qint64 nowMs)
+{
+	if (!isOnAir() || c.itemId != onAirCue_.itemId)
+		return {};
+	const Slot from = onAir_;
+	const Slot to = ready_; // The free instance; what was ready there goes to the one leaving.
+	const bool timing = qMax(1, c.steps) != onAirCue_.steps || qMax(0, c.autoOutMs) != onAirCue_.autoOutMs;
 	onAirCue_.steps = qMax(1, c.steps);
 	onAirCue_.autoOutMs = qMax(0, c.autoOutMs);
-	// Fewer steps than the one shown: it is the last one now.
 	step_ = qMin(step_, onAirCue_.steps - 1);
-	armAutoOut(nowMs);
+	onAir_ = to;
+	ready_ = from;
+	if (timing)
+		armAutoOut(nowMs);
+	Actions actions{{Action::Refresh, to, from, step_, onAirCue_.itemId}};
+	if (hasReady())
+		actions.append({Action::Prepare, ready_, Slot::None, 0, readyCue_.itemId});
+	return actions;
 }
 
 qint64 ChannelState::remainingMs(qint64 nowMs) const

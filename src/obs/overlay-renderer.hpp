@@ -50,7 +50,7 @@ private:
 	bool ensure();
 	obs_source_t *makeTransition();
 	SlotScene &slotScene(Slot slot) { return slot == Slot::B ? b_ : a_; }
-	void prepare(Slot slot, const QString &itemId);
+	void prepare(Slot slot, const QString &itemId, int step = 0);
 	void transitionTo(obs_source_t *destination);
 	void settle();
 	void clearSlot(SlotScene &slot);
@@ -65,8 +65,7 @@ private:
 	QTimer settle_;
 	// Prepares asked during a transition wait for its end: the free scene may still be leaving.
 	QVector<Action> pending_;
-	layers::SourceCache shared_; // Layers without fields, shared by A and B.
-	layers::SourceCache own_;    // Layers with fields, by scene.
+	layers::SourceCache shared_; // Every layer, by what it shows: shared by A and B.
 };
 
 } // namespace quickoverlay

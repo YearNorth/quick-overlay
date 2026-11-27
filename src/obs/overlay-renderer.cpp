@@ -116,6 +116,16 @@ void OverlayRenderer::apply(const Actions &actions)
 		case Action::TakeOut:
 			transitionTo(obs_scene_get_source(empty_));
 			break;
+		case Action::Refresh:
+			// The title on air, as it is now, at its step: a transition from the old version.
+			if (transitioning_) {
+				settle_.stop();
+				obs_transition_set(transition_, destination_);
+				transitioning_ = false;
+			}
+			prepare(action.slot, action.itemId, action.step);
+			transitionTo(obs_scene_get_source(slotScene(action.slot).scene));
+			break;
 		}
 	}
 }
@@ -157,7 +167,7 @@ void OverlayRenderer::clearSlot(SlotScene &slot)
 	slot.templateId.clear();
 }
 
-void OverlayRenderer::prepare(Slot slot, const QString &itemId)
+void OverlayRenderer::prepare(Slot slot, const QString &itemId, int step)
 {
 	const Project &project = controller_->project();
 	const auto *item = project.item(itemId);
@@ -165,9 +175,8 @@ void OverlayRenderer::prepare(Slot slot, const QString &itemId)
 	auto &target = slotScene(slot);
 	clearSlot(target);
 	if (tpl) {
-		const QString prefix = slot == Slot::B ? QStringLiteral("B ") : QStringLiteral("A ");
-		target.built = layers::build(target.scene, project, *tpl, project.valuesFor(*item), 0, shared_, own_,
-					     prefix, true);
+		target.built = layers::build(target.scene, project, *tpl, project.valuesFor(*item), step,
+					     project.themeFor(*item), shared_, true);
 		target.itemId = itemId;
 		target.templateId = tpl->id;
 	}
@@ -187,7 +196,6 @@ void OverlayRenderer::reset()
 	clearSlot(a_);
 	clearSlot(b_);
 	layers::releaseAll(shared_);
-	layers::releaseAll(own_);
 }
 
 void OverlayRenderer::shutdown()
@@ -211,7 +219,6 @@ void OverlayRenderer::shutdown()
 		empty_ = nullptr;
 	}
 	layers::releaseAll(shared_);
-	layers::releaseAll(own_);
 	destination_ = nullptr;
 	transitioning_ = false;
 }

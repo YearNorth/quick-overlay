@@ -63,14 +63,12 @@ PreviewScene::~PreviewScene()
 	layers::clear(scene_);
 	obs_scene_release(scene_);
 	layers::releaseAll(shared_);
-	layers::releaseAll(own_);
 }
 
 void PreviewScene::build(const Project &project, const OverlayTemplate &tpl, const QHash<QString, QString> &values,
-			 int step)
+			 int step, const Theme *theme)
 {
-	const auto built =
-		layers::build(scene_, project, tpl, values, step, shared_, own_, QStringLiteral("P "), false);
+	const auto built = layers::build(scene_, project, tpl, values, step, theme, shared_, false);
 	layers::releaseUnused(shared_, built.sharedKeys);
 }
 

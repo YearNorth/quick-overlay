@@ -34,6 +34,8 @@ const char *kindName(Action::Kind k)
 		return "step";
 	case Action::TakeOut:
 		return "take-out";
+	case Action::Refresh:
+		return "update";
 	}
 	return "?";
 }
@@ -114,9 +116,15 @@ void OverlayController::syncCue()
 
 void OverlayController::take()
 {
+	// TAKE on the title on air: it is updated to how it is now (look, theme, data, steps), at the
+	// step it shows, without starting again.
+	if (!channel_.hasReady() && !selectedId().isEmpty() && selectedId() == channel_.onAirItem()) {
+		apply(channel_.refresh(cueFor(project_.rundown[selected_]), now()), "update");
+		return;
+	}
 	const Actions actions = channel_.take(now());
 	if (actions.isEmpty())
-		return; // Nothing ready: the selection is the title already on air.
+		return;
 	apply(actions, "take");
 	// On to the next item, ready for the next TAKE. At the end of the rundown the selection stays
 	// on the title on air, and nothing is ready.
@@ -180,7 +188,7 @@ void OverlayController::edited()
 	// The title on air keeps its look until the next TAKE, but its timing follows at once.
 	if (channel_.isOnAir())
 		if (const auto *item = project_.item(channel_.onAirItem())) {
-			channel_.retime(cueFor(*item), now());
+			apply(channel_.retime(cueFor(*item), now()), "edit");
 			updateTimer();
 		}
 	syncCue();
@@ -308,17 +316,6 @@ void OverlayController::removeRows(const QString &listId, const QStringList &row
 	edited();
 }
 
-void OverlayController::addToRundown(const QString &listId, const QStringList &rowIds)
-{
-	const auto items = project_.itemsForRows(listId, rowIds);
-	if (items.isEmpty())
-		return;
-	const QString selected = selectedId();
-	project_.rundown += items;
-	keepSelection(selected.isEmpty() ? items.first().id : selected);
-	edited();
-}
-
 namespace {
 void logRead(const DataList &list, const csv::ReadResult &read)
 {
@@ -333,7 +330,7 @@ QString linkError(const QString &error)
 }
 } // namespace
 
-void OverlayController::adopt(const DataList &previous, const csv::ReadResult &read, bool addToRundown)
+void OverlayController::adopt(const DataList &previous, const csv::ReadResult &read)
 {
 	DataList list = csv::toList(read, previous);
 	logRead(list, read);
@@ -354,21 +351,25 @@ void OverlayController::adopt(const DataList &previous, const csv::ReadResult &r
 	} else {
 		project_.lists.append(list);
 	}
-	if (addToRundown) {
-		QSet<QString> present;
-		for (const auto &item : project_.rundown)
-			if (item.listId == list.id)
-				present.insert(item.rowId);
-		QStringList missing;
-		for (const auto &row : list.rows)
-			if (!present.contains(row.id))
-				missing.append(row.id);
-		const auto items = project_.itemsForRows(list.id, missing);
-		project_.rundown += items;
-		keepSelection(selected.isEmpty() && !items.isEmpty() ? items.first().id : selected);
-	} else {
-		keepSelection(selected);
-	}
+	// Rows new in the source go to the end of the rundown. A row the operator took out of the
+	// rundown stays out: it is not new.
+	QStringList fresh;
+	for (const auto &row : list.rows)
+		if (!previous.row(row.id))
+			fresh.append(row.id);
+	const auto items = project_.itemsForRows(list.id, fresh);
+	project_.rundown += items;
+	// The source's other named columns show in the rundown too (a "Room" column, say). Unnamed
+	// ones (col1…) fill the templates' fields by position and need no column of their own.
+	const QStringList fields = allFields();
+	bool named = false;
+	for (const auto &c : list.columns)
+		named = named || fields.contains(c);
+	if (named)
+		for (const auto &c : list.columns)
+			if (!fields.contains(c) && !project_.extraColumns.contains(c))
+				project_.extraColumns.append(c);
+	keepSelection(selected.isEmpty() && !items.isEmpty() ? items.first().id : selected);
 	edited();
 }
 
@@ -409,7 +410,7 @@ bool OverlayController::importFile(const QString &path, const QString &sheet, QS
 	}
 	list.sourcePath = source;
 	list.sheet = excel ? sheet : QString();
-	adopt(list, read, true);
+	adopt(list, read);
 	return true;
 }
 
@@ -481,7 +482,7 @@ void OverlayController::fetch(const QString &link, const QString &listId)
 							    : file;
 				}
 				list.sourcePath = link;
-				self->adopt(list, read, listId.isEmpty());
+				self->adopt(list, read);
 				Q_EMIT self->listRead(true, QString());
 			},
 			Qt::QueuedConnection);
@@ -538,7 +539,7 @@ bool OverlayController::reloadList(const QString &listId, QString *error)
 			*error = read.error;
 		return false;
 	}
-	adopt(previous, read, false);
+	adopt(previous, read);
 	return true;
 }
 
@@ -550,6 +551,97 @@ void OverlayController::addRundownItem(const RundownItem &item, int at)
 	project_.rundown.insert(qBound(0, index, int(project_.rundown.size())), item);
 	keepSelection(item.id);
 	edited();
+}
+
+void OverlayController::setItemValue(const QString &itemId, const QString &field, const QString &value)
+{
+	if (project_.setItemValue(itemId, field, value))
+		edited();
+}
+
+void OverlayController::setItemTemplate(const QString &itemId, const QString &templateId)
+{
+	if (!project_.findTemplate(templateId))
+		return;
+	for (auto &it : project_.rundown)
+		if (it.id == itemId && it.templateId != templateId) {
+			it.templateId = templateId;
+			edited();
+		}
+}
+
+void OverlayController::setItemTheme(const QString &itemId, const QString &themeId)
+{
+	for (auto &it : project_.rundown)
+		if (it.id == itemId && it.themeId != themeId) {
+			it.themeId = project_.theme(themeId) ? themeId : QString();
+			edited();
+		}
+}
+
+void OverlayController::setAllTemplates(const QString &templateId)
+{
+	if (!project_.findTemplate(templateId))
+		return;
+	for (auto &it : project_.rundown)
+		it.templateId = templateId;
+	edited();
+}
+
+void OverlayController::setEventTheme(const QString &themeId)
+{
+	if (!project_.theme(themeId))
+		return;
+	// The event's theme for every row: the rows with a theme of their own follow it too.
+	project_.activeThemeId = themeId;
+	for (auto &it : project_.rundown)
+		it.themeId.clear();
+	edited();
+}
+
+bool OverlayController::addColumn(const QString &name)
+{
+	const QString field = name.trimmed();
+	if (field.isEmpty() || project_.rundownFields().contains(field) || field.contains(QLatin1Char('{')) ||
+	    field.contains(QLatin1Char('}')))
+		return false;
+	project_.extraColumns.append(field);
+	edited();
+	return true;
+}
+
+bool OverlayController::renameColumn(const QString &from, const QString &to)
+{
+	if (!project_.renameField(from, to))
+		return false;
+	edited();
+	return true;
+}
+
+bool OverlayController::removeColumn(const QString &field)
+{
+	if (!project_.removeField(field))
+		return false;
+	edited();
+	return true;
+}
+
+bool OverlayController::reloadAll(QString *error)
+{
+	QStringList ids;
+	for (const auto &l : project_.lists)
+		if (!l.sourcePath.isEmpty())
+			ids.append(l.id);
+	bool ok = true;
+	for (const auto &id : ids) {
+		QString why;
+		if (!reloadList(id, &why)) {
+			ok = false;
+			if (error)
+				*error = why;
+		}
+	}
+	return ok;
 }
 
 void OverlayController::editRundownItem(const RundownItem &item)

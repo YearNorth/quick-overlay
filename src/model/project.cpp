@@ -271,19 +271,33 @@ QString Project::titleOf(const RundownItem &it) const
 	return t ? t->name : QString();
 }
 
-QString Project::resolveColor(const QString &color) const
+QHash<QString, QString> Project::sourceValuesFor(const RundownItem &it) const
+{
+	RundownItem plain = it;
+	plain.values.clear();
+	return valuesFor(plain);
+}
+
+const Theme *Project::themeFor(const RundownItem &it) const
+{
+	if (const auto *t = theme(it.themeId))
+		return t;
+	return activeTheme();
+}
+
+QString Project::resolveColor(const QString &color, const Theme *theme) const
 {
 	if (!color.startsWith(QLatin1String(themeRefPrefix)))
 		return color;
-	const auto *t = activeTheme();
+	const auto *t = theme ? theme : activeTheme();
 	return t ? t->colors.value(color.mid(int(qstrlen(themeRefPrefix)))) : QString();
 }
 
-FontSpec Project::resolveFont(const Layer &layer) const
+FontSpec Project::resolveFont(const Layer &layer, const Theme *theme) const
 {
 	if (!layer.fontRef.startsWith(QLatin1String(themeRefPrefix)))
 		return layer.font;
-	const auto *t = activeTheme();
+	const auto *t = theme ? theme : activeTheme();
 	FontSpec font = t ? t->fonts.value(layer.fontRef.mid(int(qstrlen(themeRefPrefix))), layer.font) : layer.font;
 	// The theme's font at a size of the layer's own: a full screen title, a small caption.
 	if (layer.font.size > 0)
@@ -293,10 +307,95 @@ FontSpec Project::resolveFont(const Layer &layer) const
 
 int Project::autoOutFor(const RundownItem &it) const
 {
-	if (it.autoOutMs >= 0)
-		return it.autoOutMs;
 	const auto *t = findTemplate(it.templateId);
 	return t ? t->autoOutMs : 0;
+}
+
+// ---- The rundown as a table --------------------------------------------------------------------
+
+QStringList Project::rundownFields() const
+{
+	QStringList fields;
+	auto add = [&](const QString &f) {
+		if (!f.isEmpty() && !fields.contains(f))
+			fields.append(f);
+	};
+	for (const auto &t : templates) {
+		bool used = false;
+		for (const auto &it : rundown)
+			used = used || it.templateId == t.id;
+		if (used)
+			for (const auto &f : t.fields())
+				add(f);
+	}
+	for (const auto &f : extraColumns)
+		add(f);
+	for (const auto &it : rundown) {
+		QStringList own = it.values.keys();
+		own.sort();
+		for (const auto &f : own)
+			add(f);
+	}
+	return fields;
+}
+
+bool Project::fieldInUse(const QString &field) const
+{
+	for (const auto &t : templates)
+		if (t.fields().contains(field))
+			return true;
+	return false;
+}
+
+bool Project::setItemValue(const QString &itemId, const QString &field, const QString &value)
+{
+	for (auto &it : rundown)
+		if (it.id == itemId) {
+			const bool linked = list(it.listId) && list(it.listId)->row(it.rowId);
+			// The source's own value back, or an empty cell on an item without a source: no
+			// correction to keep.
+			if ((linked && sourceValuesFor(it).value(field) == value) || (!linked && value.isEmpty()))
+				it.values.remove(field);
+			else
+				it.values.insert(field, value);
+			return true;
+		}
+	return false;
+}
+
+bool Project::renameField(const QString &from, const QString &to)
+{
+	const QString name = to.trimmed();
+	if (from.isEmpty() || name.isEmpty() || name == from || rundownFields().contains(name) ||
+	    name.contains(QLatin1Char('{')) || name.contains(QLatin1Char('}')))
+		return false;
+	for (auto &t : templates)
+		for (auto &l : t.layers) {
+			// {from} and { from } as fillFields reads them.
+			l.text.replace(QStringLiteral("{%1}").arg(from), QStringLiteral("{%1}").arg(name));
+			l.text.replace(QStringLiteral("{ %1 }").arg(from), QStringLiteral("{%1}").arg(name));
+		}
+	for (auto &it : rundown)
+		if (it.values.contains(from))
+			it.values.insert(name, it.values.take(from));
+	for (auto &l : lists)
+		for (auto &c : l.columns)
+			if (c == from)
+				c = name;
+	for (auto &c : extraColumns)
+		if (c == from)
+			c = name;
+	return true;
+}
+
+bool Project::removeField(const QString &field)
+{
+	if (fieldInUse(field))
+		return false;
+	extraColumns.removeAll(field);
+	for (auto &it : rundown)
+		it.values.remove(field);
+	return true;
 }
 
 // ---- Rundown and lists ------------------------------------------------------------------------
@@ -546,8 +645,8 @@ QByteArray Project::toJson() const
 		}
 		if (!it.values.isEmpty())
 			o.insert("values", stringsJson(it.values));
-		if (it.autoOutMs >= 0)
-			o.insert("autoOutMs", it.autoOutMs);
+		if (!it.themeId.isEmpty())
+			o.insert("theme", it.themeId);
 		rundownJson.append(o);
 	}
 	root.insert("rundown", rundownJson);
@@ -556,6 +655,8 @@ QByteArray Project::toJson() const
 	for (const auto &c : channels)
 		channelsJson.append(QJsonObject{{"id", c.id}, {"name", c.name}, {"transitionMs", c.transitionMs}});
 	root.insert("channels", channelsJson);
+	if (!extraColumns.isEmpty())
+		root.insert("columns", stringArray(extraColumns));
 
 	return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }
@@ -636,9 +737,11 @@ Project Project::fromJson(const QByteArray &json)
 		it.listId = o.value("list").toString();
 		it.rowId = o.value("row").toString();
 		it.values = stringsFrom(o.value("values").toObject());
-		it.autoOutMs = o.contains("autoOutMs") ? qMax(0, o.value("autoOutMs").toInt()) : -1;
+		it.themeId = o.value("theme").toString();
 		return true;
 	});
+
+	p.extraColumns = stringsOf(root.value("columns").toArray());
 
 	// Every project has a channel to play on; the defaults only fill what is missing.
 	if (p.channels.isEmpty())

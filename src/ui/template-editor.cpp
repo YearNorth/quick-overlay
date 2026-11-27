@@ -951,13 +951,15 @@ void TemplateEditor::rebuildPreview()
 	if (!t)
 		return;
 	QHash<QString, QString> values;
-	if (const auto *item = project.item(previewData_->currentData().toString()))
+	const Theme *theme = nullptr;
+	if (const auto *item = project.item(previewData_->currentData().toString())) {
 		values = project.valuesFor(*item);
-	else
+		theme = project.themeFor(*item); // The row's own theme, as on air.
+	} else
 		for (const auto &f : t->fields())
 			values.insert(f, QStringLiteral("{%1}").arg(f));
 	const int step = qBound(0, previewStep_->value() - 1, t->steps - 1);
-	scene_->build(project, *t, values, step);
+	scene_->build(project, *t, values, step, theme);
 	preview_->setContent(scene_->source(), *t, step);
 	preview_->setSelected(layerId_);
 }

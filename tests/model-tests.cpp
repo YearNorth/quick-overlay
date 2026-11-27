@@ -171,10 +171,10 @@ int main()
 	p.lists.append(speakers);
 	const QString tpl = p.templates.first().id;
 	const QString channel = p.channels.first().id;
-	RundownItem fromRow{newId(), {}, tpl, channel, speakers.id, speakers.rows[0].id, {}, -1};
-	RundownItem overridden{newId(), {}, tpl, channel, speakers.id, speakers.rows[1].id, {{"role", "Chirurgo"}},
-			       3000};
-	RundownItem own{newId(), "Sponsor", tpl, channel, {}, {}, {{"name", "ACME"}}, 0};
+	RundownItem fromRow{newId(), {}, tpl, channel, speakers.id, speakers.rows[0].id, {}, {}};
+	RundownItem overridden{
+		newId(), {}, tpl, channel, speakers.id, speakers.rows[1].id, {{"role", "Chirurgo"}}, p.themes[1].id};
+	RundownItem own{newId(), "Sponsor", tpl, channel, {}, {}, {{"name", "ACME"}}, {}};
 	p.rundown = {fromRow, overridden, own};
 	{
 		check(p.valuesFor(fromRow).value("role") == QStringLiteral("Cardiologa"), "valuesFor: from the row");
@@ -183,8 +183,12 @@ int main()
 		      "valuesFor: own values over the row's");
 		check(p.titleOf(fromRow) == QStringLiteral("Anna Rossi"), "titleOf: first template field");
 		check(p.titleOf(own) == QStringLiteral("Sponsor"), "titleOf: label first");
-		check(p.autoOutFor(fromRow) == 8000 && p.autoOutFor(overridden) == 3000 && p.autoOutFor(own) == 0,
-		      "autoOutFor: template, item, by hand");
+		check(p.autoOutFor(fromRow) == 8000 && p.autoOutFor(own) == 8000, "autoOutFor: the template's");
+		check(p.themeFor(fromRow) == p.activeTheme() && p.themeFor(overridden) == &p.themes[1],
+		      "themeFor: the event's theme, or the item's own");
+		check(p.resolveColor("theme:text", p.themeFor(overridden)) == QStringLiteral("#12161C") &&
+			      p.resolveColor("theme:text") == QStringLiteral("#FFFFFF"),
+		      "resolveColor: with the item's theme");
 
 		// A list with its own column names fills the template's fields by position.
 		Project italian = p;
@@ -193,7 +197,7 @@ int main()
 		it.columns = {"Nome", "Ruolo"};
 		it.rows = {{newId(), {"Luca Verdi", "Moderatore"}}};
 		italian.lists.append(it);
-		RundownItem byPosition{newId(), {}, tpl, channel, it.id, it.rows[0].id, {}, -1};
+		RundownItem byPosition{newId(), {}, tpl, channel, it.id, it.rows[0].id, {}, {}};
 		const auto v = italian.valuesFor(byPosition);
 		check(v.value("name") == QStringLiteral("Luca Verdi") &&
 			      v.value("role") == QStringLiteral("Moderatore") &&
@@ -231,13 +235,46 @@ int main()
 		check(p.itemsForRows("missing", {"x"}).isEmpty(), "itemsForRows: unknown list");
 	}
 
+	// ---- The rundown as a table
+	{
+		Project q = p;
+		check(q.rundownFields() == QStringList({"name", "role"}), "rundownFields: the used template's fields");
+		q.extraColumns = {"sala"};
+		check(q.rundownFields() == QStringList({"name", "role", "sala"}),
+		      "rundownFields: then the added columns");
+		// A correction on a row from a list: kept, and gone when the source's value is written back.
+		check(q.setItemValue(fromRow.id, "role", "Primario"), "setItemValue: known item");
+		check(q.item(fromRow.id)->values.value("role") == QStringLiteral("Primario") &&
+			      q.valuesFor(*q.item(fromRow.id)).value("role") == QStringLiteral("Primario") &&
+			      q.sourceValuesFor(*q.item(fromRow.id)).value("role") == QStringLiteral("Cardiologa"),
+		      "setItemValue: a correction over the source");
+		q.setItemValue(fromRow.id, "role", "Cardiologa");
+		check(!q.item(fromRow.id)->values.contains("role"),
+		      "setItemValue: the source's value removes the correction");
+		q.setItemValue(own.id, "name", "");
+		check(!q.item(own.id)->values.contains("name"), "setItemValue: emptied on an item without a source");
+		check(!q.setItemValue("missing", "name", "x"), "setItemValue: unknown item");
+		// Renaming a column renames the field everywhere.
+		check(!q.renameField("name", "role") && !q.renameField("name", " ") && !q.renameField("name", "a{b"),
+		      "renameField: refused onto an existing, empty or braced name");
+		q.setItemValue(fromRow.id, "role", "Primario");
+		check(q.renameField("role", "qualifica"), "renameField: done");
+		check(q.templates.first().fields() == QStringList({"name", "qualifica"}) &&
+			      q.item(fromRow.id)->values.value("qualifica") == QStringLiteral("Primario") &&
+			      q.lists.first().columns == QStringList({"name", "qualifica"}) &&
+			      q.valuesFor(*q.item(overridden.id)).value("qualifica") == QStringLiteral("Chirurgo"),
+		      "renameField: templates, corrections, lists' columns");
+		check(!q.removeField("name") && q.removeField("sala") && !q.extraColumns.contains("sala"),
+		      "removeField: only a column no template uses");
+	}
+
 	// ---- JSON round trip
 	{
 		const QByteArray json = p.toJson();
 		const Project r = Project::fromJson(json);
 		check(r.toJson() == json, "json: round trip is stable");
-		check(r.rundown.size() == 3 && r.rundown[1].autoOutMs == 3000 && r.rundown[0].autoOutMs == -1,
-		      "json: rundown items and their auto out");
+		check(r.rundown.size() == 3 && r.rundown[1].themeId == p.themes[1].id && r.rundown[0].themeId.isEmpty(),
+		      "json: rundown items and their theme");
 		check(r.templates.first().layers[3].fromStep == 1 && r.templates.first().layers[3].untilStep == -1,
 		      "json: layer steps");
 		check(r.lists.first().rows[1].values == QStringList({"Marco Bianchi"}), "json: list rows");

@@ -81,8 +81,7 @@ add_library(quick-overlay MODULE
   src/surface/render-surface.cpp src/surface/render-surface.hpp
   src/ui/template-preview.cpp src/ui/template-preview.hpp
   src/ui/template-editor.cpp src/ui/template-editor.hpp
-  src/ui/item-dialog.cpp src/ui/item-dialog.hpp
-  src/ui/lists-dialog.cpp src/ui/lists-dialog.hpp
+  src/ui/rundown-dialog.cpp src/ui/rundown-dialog.hpp
   src/obs/overlay-renderer.cpp src/obs/overlay-renderer.hpp
   src/ui/look.cpp src/ui/look.hpp
   src/ui/overlay-dock.cpp src/ui/overlay-dock.hpp)

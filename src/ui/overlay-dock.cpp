@@ -2,19 +2,13 @@
 // Copyright (C) 2026 YearNorth
 #include "ui/overlay-dock.hpp"
 #include "controller/overlay-controller.hpp"
-#include "model/sources.hpp"
 #include "ui/look.hpp"
-#include "ui/item-dialog.hpp"
-#include "ui/lists-dialog.hpp"
+#include "ui/rundown-dialog.hpp"
 #include "ui/template-editor.hpp"
 
 #include <obs-module.h>
 
-#include <QFileDialog>
-#include <QFile>
 #include <QHBoxLayout>
-#include <QInputDialog>
-#include <QLineEdit>
 #include <QKeySequence>
 #include <QLabel>
 #include <QListWidget>
@@ -72,6 +66,14 @@ protected:
 	}
 };
 
+// The Scaletta and the editor: utility windows that stay above OBS's window, so a click in the
+// panel during the show does not send them behind it.
+Qt::WindowFlags utilityWindowFlags()
+{
+	return Qt::Tool | Qt::WindowTitleHint | Qt::WindowSystemMenuHint | Qt::WindowMinMaxButtonsHint |
+	       Qt::WindowCloseButtonHint;
+}
+
 // TAKE from the keyboard, as in EasyMatrix: Ctrl+Return (⌘ on the Mac).
 QKeySequence takeKeys()
 {
@@ -103,15 +105,12 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	countdown_->setToolTip(text("Dock.Countdown.Tip"));
 	// From the left: information, read a file, lists, editor.
 	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
-	import_ = look::iconButton(look::icon::importCsv, text("Dock.Import.Tip"), QStringLiteral("CSV"));
-	auto *import = import_;
 	auto *lists = look::iconButton(look::icon::lists, text("Dock.Lists.Tip"), QStringLiteral("L"));
 	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
 	header->addWidget(dot_);
 	header->addWidget(onAir_, 1);
 	header->addWidget(countdown_);
 	header->addWidget(about);
-	header->addWidget(import);
 	header->addWidget(lists);
 	header->addWidget(editor);
 	column->addLayout(header);
@@ -140,7 +139,8 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	clear_ = look::iconButton(look::icon::clear, text("Dock.Clear.Tip"), QStringLiteral("X"));
 	take_ = new QPushButton(text("Dock.Take"), this);
 	take_->setObjectName("take");
-	take_->setToolTip(text("Dock.Take.Tip").arg(takeKeys().toString(QKeySequence::NativeText)));
+	takeTip_ = text("Dock.Take.Tip").arg(takeKeys().toString(QKeySequence::NativeText));
+	take_->setToolTip(takeTip_);
 	commands->addWidget(previous_);
 	commands->addWidget(next_);
 	commands->addStretch(1);
@@ -158,9 +158,8 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	connect(clear_, &QPushButton::clicked, controller, &OverlayController::clear);
 	connect(take_, &QPushButton::clicked, controller, &OverlayController::take);
 	connect(shortcut, &QShortcut::activated, controller, &OverlayController::take);
-	connect(import, &QPushButton::clicked, this, &OverlayDock::importCsv);
 	connect(editor, &QPushButton::clicked, this, &OverlayDock::showEditor);
-	connect(lists, &QPushButton::clicked, this, &OverlayDock::showLists);
+	connect(lists, &QPushButton::clicked, this, [this] { showLists(); });
 	connect(about, &QPushButton::clicked, this, &OverlayDock::showAbout);
 	connect(rundown_, &QListWidget::currentRowChanged, this, [this](int row) {
 		if (controller_ && row >= 0 && row != controller_->selected())
@@ -261,12 +260,16 @@ void OverlayDock::refresh()
 	static_cast<ElidedLabel *>(ready_)->setFullText(
 		channel.hasReady() ? text("Dock.Ready").arg(titleOf(channel.readyItem())) : text("Dock.NothingReady"));
 
-	// A link being read: the import button says so.
-	import_->setToolTip(controller_->isReading() ? text("Import.Reading") : text("Dock.Import.Tip"));
 	const bool hasItems = !project.rundown.isEmpty();
 	previous_->setEnabled(controller_->selected() > 0);
 	next_->setEnabled(hasItems && controller_->selected() + 1 < project.rundown.size());
-	take_->setEnabled(channel.hasReady());
+	// TAKE puts on air what is ready, or updates the title on air when it is the one selected.
+	const bool selectedOnAir = channel.isOnAir() && controller_->selected() >= 0 &&
+				   controller_->selected() < project.rundown.size() &&
+				   project.rundown[controller_->selected()].id == channel.onAirItem();
+	take_->setEnabled(channel.hasReady() || selectedOnAir);
+	take_->setText(selectedOnAir && !channel.hasReady() ? text("Dock.Update") : text("Dock.Take"));
+	take_->setToolTip(selectedOnAir && !channel.hasReady() ? text("Dock.Update.Tip") : takeTip_);
 	continue_->setEnabled(channel.isOnAir());
 	clear_->setEnabled(channel.isOnAir());
 }
@@ -283,7 +286,8 @@ void OverlayDock::showEditor()
 	}
 	// Not modal and not a child window of the panel: it stays open beside OBS during the show.
 	editor_ = new TemplateEditor(controller_, window());
-	editor_->setWindowFlag(Qt::Window);
+	// A utility window: it stays above OBS while the operator works in the panel.
+	editor_->setWindowFlags(utilityWindowFlags());
 	connect(editor_, &QDialog::finished, this, [this] {
 		TemplateEditor *closing = editor_;
 		editor_ = nullptr;
@@ -296,19 +300,20 @@ void OverlayDock::showEditor()
 	editor_->show();
 }
 
-void OverlayDock::showLists()
+RundownDialog *OverlayDock::showLists()
 {
 	if (!controller_)
-		return;
+		return nullptr;
 	if (!lists_) {
-		auto *dialog = new ListsDialog(controller_, window());
-		dialog->setWindowFlag(Qt::Window);
+		auto *dialog = new RundownDialog(controller_, window());
+		dialog->setWindowFlags(utilityWindowFlags());
 		dialog->setAttribute(Qt::WA_DeleteOnClose);
 		lists_ = dialog;
 	}
 	lists_->show();
 	lists_->raise();
 	lists_->activateWindow();
+	return lists_;
 }
 
 void OverlayDock::showRundownMenu(const QPoint &at)
@@ -333,7 +338,7 @@ void OverlayDock::showRundownMenu(const QPoint &at)
 			[c = controller_, index] { c->moveRundownItem(index, index + 1); });
 	}
 	connect(menu.addAction(text("Rundown.New")), &QAction::triggered, this, &OverlayDock::newItem);
-	connect(menu.addAction(text("Dock.Lists.Tip")), &QAction::triggered, this, &OverlayDock::showLists);
+	connect(menu.addAction(text("Rundown.Open")), &QAction::triggered, this, [this] { showLists(); });
 	if (!id.isEmpty()) {
 		menu.addSeparator();
 		auto *remove = menu.addAction(text("Rundown.Remove"));
@@ -345,91 +350,21 @@ void OverlayDock::showRundownMenu(const QPoint &at)
 
 void OverlayDock::editItem(const QString &itemId)
 {
-	if (!controller_)
-		return;
-	const auto *item = controller_->project().item(itemId);
-	if (!item)
-		return;
-	ItemDialog dialog(controller_->project(), *item, this);
-	if (dialog.exec() == QDialog::Accepted && controller_)
-		controller_->editRundownItem(dialog.item());
+	// Items are edited in the Scaletta, on their row.
+	if (auto *dialog = showLists())
+		dialog->focusItem(itemId);
 }
 
 void OverlayDock::newItem()
 {
-	if (!controller_)
-		return;
-	const auto &project = controller_->project();
-	RundownItem item;
-	item.id = newId();
-	item.templateId = project.templates.isEmpty() ? QString() : project.templates.first().id;
-	item.channelId = project.channels.isEmpty() ? QString() : project.channels.first().id;
-	ItemDialog dialog(project, item, this);
-	if (dialog.exec() == QDialog::Accepted && controller_)
-		controller_->addRundownItem(dialog.item());
+	if (auto *dialog = showLists())
+		dialog->addRow();
 }
 
 void OverlayDock::shutdown()
 {
 	delete editor_.data();
 	delete lists_.data();
-}
-
-void OverlayDock::importCsv()
-{
-	if (!controller_)
-		return;
-	// The one place where lists come in: a file (CSV or Excel) or a link (Google Sheets, CSV).
-	QMenu menu(this);
-	auto *file = menu.addAction(text("Import.File"));
-	auto *link = menu.addAction(text("Import.Link"));
-	const QAction *chosen = menu.exec(import_->mapToGlobal(QPoint(0, import_->height())));
-	if (chosen == file)
-		importFile();
-	else if (chosen == link)
-		importLink();
-}
-
-void OverlayDock::importFile()
-{
-	const QString path = QFileDialog::getOpenFileName(this, text("Import.Title"), QString(), text("Import.Filter"));
-	if (path.isEmpty() || !controller_)
-		return;
-	QString sheet;
-	if (sources::isXlsx(path)) {
-		// A workbook with more sheets: which one.
-		QFile file(path);
-		QString error;
-		const QStringList sheets = file.open(QIODevice::ReadOnly) ? sources::xlsxSheets(file.readAll(), &error)
-									  : QStringList();
-		if (sheets.isEmpty()) {
-			QMessageBox::warning(
-				this, text("Import.Title"),
-				text("Import.Failed").arg(path, error.isEmpty() ? file.errorString() : error));
-			return;
-		}
-		sheet = sheets.first();
-		if (sheets.size() > 1) {
-			bool ok = false;
-			sheet = QInputDialog::getItem(this, text("Import.Title"), text("Import.Sheet"), sheets, 0,
-						      false, &ok);
-			if (!ok)
-				return;
-		}
-	}
-	QString error;
-	if (!controller_->importFile(path, sheet, &error))
-		QMessageBox::warning(this, text("Import.Title"), text("Import.Failed").arg(path, error));
-}
-
-void OverlayDock::importLink()
-{
-	bool ok = false;
-	const QString link = QInputDialog::getText(this, text("Import.Link.Title"), text("Import.Link.Label"),
-						   QLineEdit::Normal, QString(), &ok)
-				     .trimmed();
-	if (ok && !link.isEmpty() && controller_)
-		controller_->importLink(link);
 }
 
 void OverlayDock::showAbout()

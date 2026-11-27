@@ -142,21 +142,16 @@ void applyEffects(obs_source_t *source, const Layer &layer, double scale)
 	}
 }
 
-bool hasFields(const Layer &layer)
-{
-	return (layer.kind == LayerKind::Text || layer.kind == LayerKind::Qr) && !fieldNames(layer.text).isEmpty();
-}
-
 // The settings of a layer's source, at the canvas scale. Sets `id` to the source type, or nullptr.
 obs_data_t *layerSettings(const Project &project, const Layer &layer, const QHash<QString, QString> &values,
-			  double scale, const char *&id)
+			  double scale, const Theme *theme, const char *&id)
 {
 	obs_data_t *settings = obs_data_create();
 	id = nullptr;
 	switch (layer.kind) {
 	case LayerKind::Text: {
 		id = textSourceId();
-		const FontSpec spec = project.resolveFont(layer);
+		const FontSpec spec = project.resolveFont(layer, theme);
 		obs_data_t *font = obs_data_create();
 		obs_data_set_string(font, "face", spec.family.isEmpty() ? "Arial" : spec.family.toUtf8().constData());
 		obs_data_set_int(font, "size", qMax(1, qRound((spec.size > 0 ? spec.size : 40) * scale)));
@@ -165,7 +160,7 @@ obs_data_t *layerSettings(const Project &project, const Layer &layer, const QHas
 		obs_data_set_obj(settings, "font", font);
 		obs_data_release(font);
 		obs_data_set_string(settings, "text", fillFields(layer.text, values).toUtf8().constData());
-		const uint32_t color = obsColor(project.resolveColor(layer.color));
+		const uint32_t color = obsColor(project.resolveColor(layer.color, theme));
 #ifdef _WIN32
 		obs_data_set_int(settings, "color", color & 0xFFFFFF);
 		obs_data_set_int(settings, "opacity", qRound((color >> 24) * 100.0 / 255.0));
@@ -182,12 +177,12 @@ obs_data_t *layerSettings(const Project &project, const Layer &layer, const QHas
 			// Rounded: the shape drawn once as an image of the box's size.
 			id = "image_source";
 			const QString file =
-				shapeFile(size, QColor(project.resolveColor(layer.color)), layer.radius * scale);
+				shapeFile(size, QColor(project.resolveColor(layer.color, theme)), layer.radius * scale);
 			obs_data_set_string(settings, "file", file.toUtf8().constData());
 			break;
 		}
 		id = "color_source_v3";
-		obs_data_set_int(settings, "color", obsColor(project.resolveColor(layer.color)));
+		obs_data_set_int(settings, "color", obsColor(project.resolveColor(layer.color, theme)));
 		obs_data_set_int(settings, "width", size.width());
 		obs_data_set_int(settings, "height", size.height());
 		break;
@@ -196,7 +191,7 @@ obs_data_t *layerSettings(const Project &project, const Layer &layer, const QHas
 		id = "image_source";
 		QString path = layer.imagePath;
 		if (path == QLatin1String("theme:logo"))
-			path = project.activeTheme() ? project.activeTheme()->logoPath : QString();
+			path = theme ? theme->logoPath : QString();
 		obs_data_set_string(settings, "file", path.toUtf8().constData());
 		break;
 	}
@@ -232,49 +227,33 @@ void placeItem(obs_sceneitem_t *item, const Layer &layer, double scale)
 	}
 }
 
-// The source of a layer: from the shared cache by its settings, or this scene's own.
+// The source of a layer, from the cache by what it shows: the same settings, the same source, in A,
+// in B and in the next title. So a TAKE from one title to the next, or an update of the title on
+// air, leaves what did not change where it is: with FlyingLayers it stays still.
 obs_source_t *sourceFor(const Project &project, const Layer &layer, const QHash<QString, QString> &values, double scale,
-			SourceCache &shared, SourceCache &own, const QString &ownPrefix, QSet<QString> &sharedKeys)
+			const Theme *theme, SourceCache &shared, QSet<QString> &sharedKeys)
 {
 	const char *id = nullptr;
-	obs_data_t *settings = layerSettings(project, layer, values, scale, id);
+	obs_data_t *settings = layerSettings(project, layer, values, scale, theme, id);
 	obs_source_t *source = nullptr;
 	if (id) {
-		const QString kind = QString::number(int(layer.kind));
-		if (hasFields(layer)) {
-			const QString key = ownPrefix + layer.id + ':' + kind;
-			source = own.value(key);
-			if (source) {
-				obs_source_update(source, settings);
-			} else {
-				const QString name = QStringLiteral("QuickOverlay %1%2 · %3")
-							     .arg(ownPrefix, layer.name, layer.id.left(8));
-				source = obs_source_create_private(id, name.toUtf8().constData(), settings);
-				if (source)
-					own.insert(key, source);
-			}
-		} else {
-			// The same settings, the same source: in A, in B and in the next title.
-			// Corners and opacity are filters, not settings: they make another source too.
-			const QByteArray json = QByteArray(obs_data_get_json(settings)) + "|r" +
-						QByteArray::number(layer.radius) + "|o" +
-						QByteArray::number(layer.opacity);
-			const QString key =
-				layer.id + ':' + kind + ':' +
-				QString::fromLatin1(
-					QCryptographicHash::hash(json, QCryptographicHash::Sha1).toHex().left(12));
-			source = shared.value(key);
-			if (!source) {
-				// The name tells FlyingLayers which layers are the same.
-				const QString name = QStringLiteral("QuickOverlay %1 · %2")
-							     .arg(layer.name, key.mid(layer.id.size() + 1));
-				source = obs_source_create_private(id, name.toUtf8().constData(), settings);
-				if (source)
-					shared.insert(key, source);
-			}
+		// Corners and opacity are filters, not settings: they make another source too.
+		const QByteArray json = QByteArray(obs_data_get_json(settings)) + "|r" +
+					QByteArray::number(layer.radius) + "|o" + QByteArray::number(layer.opacity);
+		const QString key =
+			layer.id + ':' + QString::number(int(layer.kind)) + ':' +
+			QString::fromLatin1(QCryptographicHash::hash(json, QCryptographicHash::Sha1).toHex().left(12));
+		source = shared.value(key);
+		if (!source) {
+			// The name tells FlyingLayers which layers are the same.
+			const QString name =
+				QStringLiteral("QuickOverlay %1 · %2").arg(layer.name, key.mid(layer.id.size() + 1));
+			source = obs_source_create_private(id, name.toUtf8().constData(), settings);
 			if (source)
-				sharedKeys.insert(key);
+				shared.insert(key, source);
 		}
+		if (source)
+			sharedKeys.insert(key);
 	}
 	obs_data_release(settings);
 	if (source)
@@ -304,15 +283,14 @@ void clear(obs_scene_t *scene)
 }
 
 BuiltScene build(obs_scene_t *scene, const Project &project, const OverlayTemplate &tpl,
-		 const QHash<QString, QString> &values, int step, SourceCache &shared, SourceCache &own,
-		 const QString &ownPrefix, bool stepFades)
+		 const QHash<QString, QString> &values, int step, const Theme *theme, SourceCache &shared,
+		 bool stepFades)
 {
 	BuiltScene built;
 	clear(scene);
 	const double scale = canvasScale(tpl);
 	for (const auto &layer : tpl.layers) {
-		obs_source_t *source =
-			sourceFor(project, layer, values, scale, shared, own, ownPrefix, built.sharedKeys);
+		obs_source_t *source = sourceFor(project, layer, values, scale, theme, shared, built.sharedKeys);
 		if (!source)
 			continue;
 		obs_sceneitem_t *item = obs_scene_add(scene, source);
