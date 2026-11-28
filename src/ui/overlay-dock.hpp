@@ -10,7 +10,6 @@ class QDialog;
 class QLabel;
 class QListWidget;
 class QPushButton;
-class QSpinBox;
 class QTimer;
 
 namespace quickoverlay {
@@ -23,10 +22,10 @@ class TemplateEditor;
 
 // The panel puts on air, as EasyMatrix's: the rundown, with a red dot on what is on air and an
 // orange one on what is ready (dragged to reorder; double click or right click opens the Scaletta
-// on that row), and at the bottom the suite's TAKE row: what prepares on the left (Precedente,
-// Prossimo, the transition and its duration, which takes the room left), TAKE, Continue, and
-// Clear last at the edge, apart. A thin bar under it follows the transition. Top left, the step on
-// air and its time; top right, the panel's buttons.
+// on that row). At the top the rundown's cursor (Precedente, Prossimo), the step on air and its
+// time in the middle, the panel's buttons on the right. At the bottom the suite's TAKE row, only
+// for putting on air: the transition (Follow Program or one of OBS's), TAKE, Continue, and Clear
+// last at the edge, apart; a thin bar under it follows the transition.
 // In the header: information, the Scaletta (what and when), the editor (how it looks). No video inside it: as EasyMatrix found, a native view in a dock is not
 // reliable in OBS; the preview is in the editor, a window of its own.
 class OverlayDock : public QWidget {
@@ -38,14 +37,10 @@ public:
 	void shutdown();
 	// The channel's renderer: the transition bar follows it.
 	void setRenderer(OverlayRenderer *renderer);
-	// OBS's transitions, its chosen one or its duration changed: the transition button follows.
+	// OBS's transitions or its chosen one changed: the transition list follows.
 	void refreshTransition();
 
-protected:
-	bool eventFilter(QObject *watched, QEvent *event) override;
-
 private:
-	void elideTransition();
 	void refresh();
 	void rebuildRundown();
 	void showAbout();
@@ -67,10 +62,7 @@ private:
 	QPushButton *continue_ = nullptr;
 	QPushButton *clear_ = nullptr;
 	QPushButton *take_ = nullptr;
-	QPushButton *transition_ = nullptr; // "Dissolvenza · 300 ms ▾": the menu of both.
-	QString transitionText_;            // Its whole text, shortened to fit.
-	QComboBox *transitions_ = nullptr;
-	QSpinBox *duration_ = nullptr;
+	QComboBox *transition_ = nullptr; // Follow Program, or one of OBS's transitions.
 	TakeBar *progress_ = nullptr;
 	QTimer *progressTimer_ = nullptr;
 	QPointer<OverlayRenderer> renderer_;

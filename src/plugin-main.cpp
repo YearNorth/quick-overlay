@@ -125,7 +125,7 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 				 event == OBS_FRONTEND_EVENT_FINISHED_LOADING;
 	if (renderer && transitions)
 		renderer->followTransition();
-	if (dock && (transitions || event == OBS_FRONTEND_EVENT_TRANSITION_DURATION_CHANGED))
+	if (dock && transitions)
 		dock->refreshTransition();
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
 		quickoverlay::integration::uninstall();

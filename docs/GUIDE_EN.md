@@ -33,17 +33,16 @@ Restart OBS: the panel is in **Docks → QuickOverlay**. The **i** button shows 
 ## 4. The panel: going on air
 
 The panel stays open for the whole show.
-
-- **Top left**: the step on air and its time. «1/3 » 6.5 s» means step 1 of 3, the next one in 6.5 seconds; «6.5 s» alone is the time left before the exit.
+- **Top left**: **Previous** and **Next** choose the next TAKE.
+- **Top centre**: the step on air and its time. «1/3 » 6.5 s» means step 1 of 3, the next one in 6.5 seconds; «6.5 s» alone is the time left before the exit.
 - **Top right**: About, Rundown, Editor.
 - **The list** is the rundown: red dot on what is on air, orange on what is ready. Drag to reorder during the show; double click opens the row in the Rundown.
-- **The commands**, from the left:
-  - **Previous** and **Next** choose the next TAKE;
-  - **the transition** («Fade · 300 ms ▾») says how the next title will come in; click to choose it or change its duration (section 10);
+- **At the bottom**, putting on air, from the left:
+  - **the transition** the next title will come in with: "Follow Program" or one of OBS's transitions (section 10);
   - **TAKE** puts the selected row on air and moves to the next;
   - **Continue** goes to the next step; after the last one the graphic goes out;
   - **Clear** takes the graphic out.
-- **Under the commands** a thin red bar follows the transition under way.
+- **Under TAKE** a thin red bar follows the transition under way.
 
 **TAKE on the title on air.** If you select the title already on air and have changed its style, theme, texts or steps in the meantime, TAKE **updates** it with a transition, staying at its step. The step time starts again only if you changed the duration or the steps. When there is nothing to put on air or to update, TAKE is off.
 
@@ -106,11 +105,11 @@ Each step has its own **time**: when it runs out the next step shows, and after 
 
 ## 10. Transitions, FlyingLayers and EasyMatrix
 
-The transition between titles is chosen with the button left of TAKE, as in EasyMatrix. Its menu has OBS's transitions (Fade, Cut, FlyingLayers…) and the duration.
+The transition between titles is chosen in the list left of TAKE.
 
-- **"The one chosen in OBS"**, at first: QuickOverlay uses the transition chosen in OBS's transitions and follows it if you choose another.
-- **A transition for QuickOverlay**: titles always come in with it, whatever Program's transition is. For example the scene on a cut and the lower third with a fade. It is saved with the scene collection; if you delete it in OBS, QuickOverlay goes back to the one chosen in OBS.
-- **The duration is OBS's**, the same for QuickOverlay, EasyMatrix and Program: changing it here changes it in OBS too.
+- **Follow Program**, at first: QuickOverlay uses Program's transition, the one chosen in OBS's transitions, and follows it if you choose another.
+- **One of OBS's transitions** (Fade, Cut, FlyingLayers…): titles always come in with it, whatever Program's transition is. For example the scene on a cut and the lower third with a fade. It is saved with the scene collection; if you delete it in OBS, QuickOverlay goes back to Follow Program.
+- **The duration is OBS's** and is changed in OBS's transitions: the same for QuickOverlay, EasyMatrix and Program.
 
 QuickOverlay uses a private copy of the transition, with its settings: if you change them in OBS, the copy follows. If a transition cannot be copied, it uses a Fade.
 

@@ -2,14 +2,14 @@
 
 ## Non pubblicato / Unreleased
 
-- **Transizione del TAKE** nel pannello, come in EasyMatrix: a sinistra del TAKE, «Dissolvenza · 300 ms ▾». Si può scegliere una transizione solo per QuickOverlay, diversa da quella del Program, o lasciare «Quella scelta in OBS». La durata resta quella di OBS.
-- Riga del TAKE come nella suite: TAKE largo almeno 72 px, Clear più distante, una barra rossa sottile che segue la transizione.
+- **Transizione del TAKE** nel pannello, a sinistra del TAKE: «Follow Program» (quella del Program, scelta in OBS) oppure una delle transizioni di OBS, solo per QuickOverlay. Solo il tipo: la durata resta quella di OBS.
+- Pannello riordinato: Precedente e Prossimo in alto a sinistra, il passo e il suo tempo in alto al centro; in basso solo la messa in onda (transizione, TAKE largo almeno 72 px, Continue, Clear più distante) con una barra rossa sottile che segue la transizione.
 - Interfaccia per gli altri plugin (`docs/INTEGRATION.md`): un preset di EasyMatrix potrà preparare un titolo e mandarlo in onda con il suo TAKE.
 
 ---
 
-- **TAKE transition** in the panel, as in EasyMatrix: left of TAKE, «Fade · 300 ms ▾». You can choose a transition for QuickOverlay only, different from Program's, or keep "The one chosen in OBS". The duration stays OBS's.
-- TAKE row as in the suite: TAKE at least 72 px wide, Clear further away, a thin red bar following the transition.
+- **TAKE transition** in the panel, left of TAKE: "Follow Program" (Program's, chosen in OBS) or one of OBS's transitions, for QuickOverlay only. Only the kind: the duration stays OBS's.
+- Panel rearranged: Previous and Next top left, the step and its time top centre; at the bottom only putting on air (transition, TAKE at least 72 px wide, Continue, Clear further away) with a thin red bar following the transition.
 - Interface for the other plugins (`docs/INTEGRATION.md`): an EasyMatrix preset will be able to prepare a title and put it on air with its TAKE.
 
 ## 0.1.1 — 28 novembre 2026 · Correzione / Fix

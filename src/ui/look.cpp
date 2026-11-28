@@ -57,7 +57,6 @@ QPushButton[iconOnly="true"] { padding: 0; min-width: 24px; max-width: 24px; min
 #take { font-weight: 700; }
 #take:enabled { background: #e0393a; border-color: #e0393a; color: white; }
 #take:enabled:hover { background: #ef4a4b; }
-#transitionButton { text-align: left; }
 #sectionTitle { font-weight: 600; }
 QTabWidget::pane { border: 1px solid #3f424e; border-radius: 4px; top: -1px; }
 QTabBar::tab { background: transparent; color: #a0a3b4; border: 1px solid #3f424e; padding: 4px 12px; min-height: 18px; }
@@ -108,9 +107,6 @@ const char *columnRemove =
 	LINE(R"(<rect x="2.8" y="1.8" width="10.4" height="9" rx="1"/><path d="M8 1.8v9M6 13.2h4"/>)");
 const char *up = LINE(R"(<path d="M3.5 10L8 5.5l4.5 4.5"/>)");
 const char *down = LINE(R"(<path d="M3.5 6L8 10.5 12.5 6"/>)");
-// EasyMatrix's: a frame half covered by the next picture.
-const char *transition =
-	R"(<g fill="none" stroke="COLOR" stroke-width="1.5"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1"/></g><rect fill="COLOR" fill-opacity=".55" x="1.8" y="3.5" width="6.2" height="9" rx="1"/>)";
 #undef LINE
 } // namespace icon
 

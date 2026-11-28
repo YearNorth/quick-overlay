@@ -33,17 +33,16 @@ Riavvia OBS: in **Pannelli → QuickOverlay** trovi il pannello. Il pulsante **i
 ## 4. Il pannello: la messa in onda
 
 Il pannello resta aperto durante tutto lo spettacolo.
-
-- **In alto a sinistra** il passo in onda e il suo tempo: «1/3 » 6,5 s» significa passo 1 di 3, il successivo tra 6,5 secondi; «6,5 s» da solo è il tempo che manca all'uscita.
+- **In alto a sinistra** **Precedente** e **Prossimo** scelgono il prossimo TAKE.
+- **In alto al centro** il passo in onda e il suo tempo: «1/3 » 6,5 s» significa passo 1 di 3, il successivo tra 6,5 secondi; «6,5 s» da solo è il tempo che manca all'uscita.
 - **In alto a destra**: Informazioni, Scaletta, Editor.
 - **L'elenco** è la scaletta: pallino rosso su ciò che è in onda, arancione su ciò che è pronto. Si trascina per riordinare al volo; doppio clic apre la riga nella Scaletta.
-- **I comandi**, da sinistra:
-  - **Precedente** e **Prossimo** scelgono il prossimo TAKE;
-  - **la transizione** («Dissolvenza · 300 ms ▾») dice come entrerà il prossimo titolo; clic per sceglierla o cambiarne la durata (punto 10);
+- **In basso** la messa in onda, da sinistra:
+  - **la transizione** con cui entrerà il prossimo titolo: «Follow Program» o una delle transizioni di OBS (punto 10);
   - **TAKE** manda in onda la riga selezionata e passa alla successiva;
   - **Continue** passa al passo successivo; dopo l'ultimo la grafica esce;
   - **Clear** fa uscire la grafica.
-- **Sotto i comandi** una barra rossa sottile segue la transizione in corso.
+- **Sotto il TAKE** una barra rossa sottile segue la transizione in corso.
 
 **TAKE sul titolo in onda.** Se selezioni il titolo già in onda e nel frattempo hai cambiato stile, tema, testi o passi, TAKE lo **aggiorna** con una transizione, restando al passo in cui è. Il tempo del passo riparte solo se hai cambiato la durata o i passi. Se non c'è niente da mandare in onda né da aggiornare, TAKE è spento.
 
@@ -106,11 +105,11 @@ Ogni passo ha il suo **tempo**: allo scadere compare il passo successivo, e dopo
 
 ## 10. Transizioni, FlyingLayers ed EasyMatrix
 
-La transizione tra un titolo e l'altro si sceglie con il tasto a sinistra del TAKE, come in EasyMatrix. Il menu ha le transizioni di OBS (Dissolvenza, Taglio, FlyingLayers…) e la durata.
+La transizione tra un titolo e l'altro si sceglie nell'elenco a sinistra del TAKE.
 
-- **«Quella scelta in OBS»**, all'inizio: QuickOverlay usa la transizione scelta nelle transizioni di OBS e la segue se ne scegli un'altra.
-- **Una transizione per QuickOverlay**: i titoli entrano sempre con quella, qualunque sia la transizione del Program. Per esempio la scena in taglio e il sottopancia in dissolvenza. Si salva con la collezione di scene; se la elimini in OBS, QuickOverlay torna a quella scelta in OBS.
-- **La durata è quella di OBS**, la stessa per QuickOverlay, EasyMatrix e il Program: cambiarla qui la cambia anche in OBS.
+- **Follow Program**, all'inizio: QuickOverlay usa la transizione del Program, quella scelta nelle transizioni di OBS, e la segue se ne scegli un'altra.
+- **Una delle transizioni di OBS** (Dissolvenza, Taglio, FlyingLayers…): i titoli entrano sempre con quella, qualunque sia la transizione del Program. Per esempio la scena in taglio e il sottopancia in dissolvenza. Si salva con la collezione di scene; se la elimini in OBS, QuickOverlay torna a Follow Program.
+- **La durata è quella di OBS** e si cambia nelle transizioni di OBS: è la stessa per QuickOverlay, EasyMatrix e il Program.
 
 QuickOverlay usa una copia privata della transizione, con le sue impostazioni: se le cambi in OBS, la copia le segue. Se una transizione non si può copiare, usa una Dissolvenza.
 

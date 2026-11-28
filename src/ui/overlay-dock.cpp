@@ -11,8 +11,7 @@
 #include <obs-module.h>
 
 #include <QComboBox>
-#include <QEvent>
-#include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
@@ -24,10 +23,8 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSignalBlocker>
-#include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <QWidgetAction>
 
 namespace quickoverlay {
 
@@ -118,12 +115,6 @@ private:
 	float value_ = 0.0f;
 };
 
-namespace {
-// As EasyMatrix's: OBS's duration, the same for its TAKE.
-constexpr int minTransitionMs = 0;
-constexpr int maxTransitionMs = 20000;
-} // namespace
-
 OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidget(parent), controller_(controller)
 {
 	setObjectName("quickOverlay");
@@ -134,24 +125,42 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	column->setContentsMargins(8, 6, 8, 8);
 	column->setSpacing(6);
 
-	// On the left the step on air and its time ("1/3  » 6,5 s"); on the right the panel's own
-	// commands. What is on air and what is ready: the rundown's dots.
-	auto *header = new QHBoxLayout;
-	header->setSpacing(6);
+	// The header: on the left the rundown's cursor (previous, next), in the middle the step on air
+	// and its time ("1/3  » 6,5 s"), on the right the panel's own commands. What is on air and
+	// what is ready: the rundown's dots.
+	auto *header = new QGridLayout;
+	header->setHorizontalSpacing(6);
+	previous_ = look::iconButton(look::icon::previous, text("Dock.Previous.Tip"), QStringLiteral("<"));
+	next_ = look::iconButton(look::icon::next, text("Dock.Next.Tip"), QStringLiteral(">"));
+	auto *cursor = new QHBoxLayout;
+	cursor->setSpacing(6);
+	cursor->addWidget(previous_);
+	cursor->addWidget(next_);
+	cursor->addStretch(1);
 	step_ = new QLabel(this);
 	step_->setObjectName("step");
 	countdown_ = new QLabel(this);
 	countdown_->setObjectName("countdown");
-	header->addWidget(step_);
-	header->addWidget(countdown_);
+	auto *onAir = new QHBoxLayout;
+	onAir->setSpacing(6);
+	onAir->addWidget(step_);
+	onAir->addWidget(countdown_);
 	// From the left: information, the Scaletta, the editor.
 	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
 	auto *lists = look::iconButton(look::icon::lists, text("Dock.Lists.Tip"), QStringLiteral("L"));
 	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
-	header->addStretch(1);
-	header->addWidget(about);
-	header->addWidget(lists);
-	header->addWidget(editor);
+	auto *tools = new QHBoxLayout;
+	tools->setSpacing(6);
+	tools->addStretch(1);
+	tools->addWidget(about);
+	tools->addWidget(lists);
+	tools->addWidget(editor);
+	// Two sides of equal width: the step stays in the middle of the panel.
+	header->addLayout(cursor, 0, 0);
+	header->addLayout(onAir, 0, 1);
+	header->addLayout(tools, 0, 2);
+	header->setColumnStretch(0, 1);
+	header->setColumnStretch(2, 1);
 	column->addLayout(header);
 
 	rundown_ = new QListWidget(this);
@@ -163,53 +172,20 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	rundown_->setContextMenuPolicy(Qt::CustomContextMenu);
 	column->addWidget(rundown_, 1);
 
-	// The suite's TAKE row, as EasyMatrix's: what prepares on the left (previous, next, the
-	// transition, which takes the room left), TAKE, Continue, and Clear last, at the edge, apart.
+	// The suite's TAKE row, only for putting on air: the transition, which takes the room left,
+	// TAKE, Continue, and Clear last, at the edge, apart.
 	auto *commands = new QHBoxLayout;
 	commands->setSpacing(6);
-	transition_ = new QPushButton(this);
-	transition_->setObjectName("transitionButton");
-	transition_->setIcon(look::lineIcon(look::icon::transition));
-	transition_->setIconSize(QSize(14, 14));
+	// Only the kind: the duration is OBS's, set in OBS.
+	transition_ = new QComboBox(this);
+	transition_->setObjectName("transition");
 	transition_->setAccessibleName(text("Dock.Transition.Name"));
 	transition_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-	// A narrow panel shortens the name with "…" rather than cutting it.
-	transition_->installEventFilter(this);
-	auto *transitionMenu = new QMenu(transition_);
-	auto *transitionPane = new QWidget;
-	auto *transitionForm = new QFormLayout(transitionPane);
-	transitionForm->setContentsMargins(8, 6, 8, 6);
-	transitions_ = new QComboBox(transitionPane);
-	transitions_->setToolTip(text("Dock.Transitions.Tip"));
-	duration_ = new QSpinBox(transitionPane);
-	duration_->setRange(minTransitionMs, maxTransitionMs);
-	duration_->setSingleStep(100);
-	duration_->setSuffix(QStringLiteral(" ms"));
-	duration_->setToolTip(text("Dock.Duration.Tip"));
-	transitionForm->addRow(text("Dock.Transition"), transitions_);
-	transitionForm->addRow(text("Dock.Duration"), duration_);
-	auto *transitionAction = new QWidgetAction(transitionMenu);
-	transitionAction->setDefaultWidget(transitionPane);
-	transitionMenu->addAction(transitionAction);
-	connect(transition_, &QPushButton::clicked, this, [this, transitionMenu] {
-		refreshTransition();
-		transitionMenu->exec(transition_->mapToGlobal(QPoint(0, transition_->height())));
-		// The duration may still be in the editor when the menu closes.
-		if (duration_->value() != obs_frontend_get_transition_duration())
-			obs_frontend_set_transition_duration(duration_->value());
-		refreshTransition();
-	});
-	connect(transitions_, &QComboBox::activated, this, [this](int index) {
+	transition_->setMinimumContentsLength(3);
+	connect(transition_, &QComboBox::activated, this, [this](int index) {
 		if (controller_)
-			controller_->setTransition(transitions_->itemData(index).toString());
+			controller_->setTransition(transition_->itemData(index).toString());
 	});
-	connect(duration_, &QSpinBox::editingFinished, this, [this] {
-		if (duration_->value() != obs_frontend_get_transition_duration())
-			obs_frontend_set_transition_duration(duration_->value());
-		refreshTransition();
-	});
-	previous_ = look::iconButton(look::icon::previous, text("Dock.Previous.Tip"), QStringLiteral("<"));
-	next_ = look::iconButton(look::icon::next, text("Dock.Next.Tip"), QStringLiteral(">"));
 	continue_ = look::iconButton(look::icon::continueStep, text("Dock.Continue.Tip"), QStringLiteral(">>"));
 	clear_ = look::iconButton(look::icon::clear, text("Dock.Clear.Tip"), QStringLiteral("X"));
 	take_ = new QPushButton(text("Dock.Take"), this);
@@ -217,8 +193,6 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	takeTip_ = text("Dock.Take.Tip").arg(takeKeys().toString(QKeySequence::NativeText));
 	take_->setToolTip(takeTip_);
 	take_->setMinimumSize(72, 26); // The suite's TAKE: never narrower, never the whole row.
-	commands->addWidget(previous_);
-	commands->addWidget(next_);
 	commands->addWidget(transition_, 1);
 	commands->addWidget(take_);
 	commands->addWidget(continue_);
@@ -304,42 +278,17 @@ void OverlayDock::refreshTransition()
 	const QString own = controller_->transition();
 	const QStringList names = obsTransitions();
 	const QString current = obsCurrentTransition();
-	// Its own one, while OBS has it; otherwise the one chosen in OBS, as the renderer does.
+	// Its own one, while OBS has it; otherwise Follow Program, as the renderer does.
 	const bool hasOwn = !own.isEmpty() && names.contains(own);
-	{
-		const QSignalBlocker block(transitions_);
-		transitions_->clear();
-		transitions_->addItem(text("Dock.Transition.FollowObs").arg(current), QString());
-		for (const auto &name : names)
-			transitions_->addItem(name, name);
-		transitions_->setCurrentIndex(hasOwn ? transitions_->findData(own) : 0);
-	}
-	const int ms = obs_frontend_get_transition_duration();
-	if (!duration_->hasFocus()) {
-		const QSignalBlocker block(duration_);
-		duration_->setValue(ms);
-	}
-	// The button says what TAKE will do: the transition and its duration.
-	transitionText_ = QStringLiteral("%1 · %2 ms ▾").arg(hasOwn ? own : current).arg(ms);
-	elideTransition();
-	transition_->setToolTip(transitionText_.chopped(2) + QStringLiteral("\n") +
-				text(hasOwn ? "Dock.Transition.Own.Tip" : "Dock.Transition.Obs.Tip"));
-}
-
-bool OverlayDock::eventFilter(QObject *watched, QEvent *event)
-{
-	if (watched == transition_ && event->type() == QEvent::Resize)
-		elideTransition();
-	return QWidget::eventFilter(watched, event);
-}
-
-void OverlayDock::elideTransition()
-{
-	// The room for text: the button less its icon and the padding of the style sheet.
-	const int room = transition_->width() - transition_->iconSize().width() - 26;
-	const QString shown = transition_->fontMetrics().elidedText(transitionText_, Qt::ElideRight, qMax(0, room));
-	// Too narrow for a few letters: the icon alone, the name in the tooltip.
-	transition_->setText(shown.size() < 4 && shown != transitionText_ ? QString() : shown);
+	const QSignalBlocker block(transition_);
+	transition_->clear();
+	transition_->addItem(text("Dock.Transition.Follow"), QString());
+	transition_->setItemData(0, text("Dock.Transition.Follow.Tip").arg(current), Qt::ToolTipRole);
+	for (const auto &name : names)
+		transition_->addItem(name, name);
+	transition_->setCurrentIndex(hasOwn ? transition_->findData(own) : 0);
+	transition_->setToolTip(hasOwn ? text("Dock.Transition.Own.Tip").arg(own)
+				       : text("Dock.Transition.Follow.Tip").arg(current));
 }
 
 void OverlayDock::rebuildRundown()
