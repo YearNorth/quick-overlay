@@ -1,6 +1,6 @@
 # QuickOverlay · compatibilità / compatibility
 
-Versione / version 0.1.0 · 27 novembre 2026
+Versione / version 0.1.1 · 28 novembre 2026
 
 | Sistema / System | Pacchetto / Package | Stato / Status |
 | --- | --- | --- |

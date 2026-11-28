@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 — 28 novembre 2026 · Correzione / Fix
+
+- Il menu contestuale del pannello mostrava tre voci con il nome interno al posto del testo: ora si leggono di nuovo **Modifica…**, **Sposta su** e **Sposta giù**.
+- **Togli dalla scaletta** si chiama ora **Elimina**, nel pannello e nella Scaletta.
+
+---
+
+- The panel's context menu showed three entries with their internal name instead of the text: they read **Edit…**, **Move up** and **Move down** again.
+- **Remove from the rundown** is now called **Delete**, in the panel and in the Rundown.
+
 ## 0.1.0 — 27 novembre 2026 · Prima versione / First release
 
 **QuickOverlay è gratuito e open source**, come EasyMatrix e FlyingLayers: i pacchetti si scaricano dalle release di [github.com/YearNorth/quick-overlay](https://github.com/YearNorth/quick-overlay), senza account né attivazione. Sostegno facoltativo su yearnorth.com o con Buy Me a Coffee.
