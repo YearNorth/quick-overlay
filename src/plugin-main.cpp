@@ -24,6 +24,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "controller/overlay-controller.hpp"
 #include "obs/channel-source.hpp"
+#include "obs/integration.hpp"
 #include "obs/overlay-renderer.hpp"
 #include "ui/overlay-dock.hpp"
 
@@ -117,13 +118,17 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 	// EXIT everything of ours is released before libobs checks that nothing is held.
 	if (renderer && event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
 		renderer->reset();
-	// As EasyMatrix's TAKE: the transition chosen in OBS.
-	if (renderer && (event == OBS_FRONTEND_EVENT_TRANSITION_CHANGED ||
-			 event == OBS_FRONTEND_EVENT_TRANSITION_LIST_CHANGED ||
-			 event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED ||
-			 event == OBS_FRONTEND_EVENT_FINISHED_LOADING))
+	// The channel's own transition, or the one chosen in OBS when it has none.
+	const bool transitions = event == OBS_FRONTEND_EVENT_TRANSITION_CHANGED ||
+				 event == OBS_FRONTEND_EVENT_TRANSITION_LIST_CHANGED ||
+				 event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED ||
+				 event == OBS_FRONTEND_EVENT_FINISHED_LOADING;
+	if (renderer && transitions)
 		renderer->followTransition();
+	if (dock && (transitions || event == OBS_FRONTEND_EVENT_TRANSITION_DURATION_CHANGED))
+		dock->refreshTransition();
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
+		quickoverlay::integration::uninstall();
 		if (dock)
 			dock->shutdown();
 		if (renderer)
@@ -159,7 +164,10 @@ bool obs_module_load(void)
 	renderer = new quickoverlay::OverlayRenderer(controller, controller);
 	QObject::connect(controller, &OverlayController::channelActions, renderer,
 			 &quickoverlay::OverlayRenderer::apply);
+	QObject::connect(controller, &OverlayController::transitionChosen, renderer,
+			 &quickoverlay::OverlayRenderer::followTransition);
 	dock = new quickoverlay::OverlayDock(controller);
+	dock->setRenderer(renderer);
 	if (!obs_frontend_add_dock_by_id(kDockId, obs_module_text("QuickOverlay.DockTitle"), dock)) {
 		blog(LOG_ERROR, "[quick-overlay] failed to register dock '%s'", kDockId);
 		delete dock;
@@ -173,6 +181,8 @@ bool obs_module_load(void)
 	obs_frontend_add_save_callback(on_save_load, nullptr);
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);
 	registered = true;
+	// For EasyMatrix's presets: titles prepared at a recall and put on air by its TAKE.
+	quickoverlay::integration::install(controller);
 	blog(LOG_INFO, "[quick-overlay] %s loaded (built for OBS %s)", QUICKOVERLAY_VERSION, QUICKOVERLAY_TESTED_OBS);
 	return true;
 }
@@ -190,6 +200,7 @@ void obs_module_unload(void)
 			obs_hotkey_unregister(c.id);
 			c.id = OBS_INVALID_HOTKEY_ID;
 		}
+	quickoverlay::integration::uninstall();
 	if (renderer)
 		renderer->shutdown();
 	if (controller)

@@ -7,10 +7,12 @@
 // - Prepare rebuilds the free scene from the item's template and values (layer-scene.hpp);
 // - TAKE starts the transition to that scene, out starts it to the empty scene;
 // - Continue shows or hides the layers of the scene on air, each with its own fade.
-// The transition is, as in EasyMatrix, a private copy of the user's own: the one chosen in OBS's
-// transitions, settings included, followed when the choice or its settings change (a Fade when it
-// cannot be copied). With FlyingLayers the layers that two titles share fly from one to the
-// other, and the shared ones (bands, logos) stay still. The duration is OBS's, read at every TAKE.
+// The transition is, as in EasyMatrix, a private copy of one of the user's own, settings included,
+// followed when its settings change: the channel's own kind, chosen in the panel by name, or the one
+// chosen in OBS's transitions when the channel has none (or its own is gone), followed when that
+// choice changes too. A Fade when it cannot be copied. With FlyingLayers the layers that two titles
+// share fly from one to the other, and the shared ones (bands, logos) stay still. The duration is
+// OBS's, read at every TAKE.
 #pragma once
 
 #include "model/channel-state.hpp"
@@ -39,9 +41,15 @@ public:
 	void reset();
 	// OBS is closing: every scene, source and the transition released, before libobs goes.
 	void shutdown();
-	// OBS's chosen transition changed (or the list, or the collection): the channel takes it, at
-	// once or at the end of the transition running.
+	// The channel's transition changed, or OBS's chosen one, or the list, or the collection: the
+	// channel takes it, at once or at the end of the transition running. Nothing to do when it is
+	// still the same transition.
 	void followTransition();
+	// How far the transition running is, 0 to 1; -1 when none runs. For the panel's bar.
+	float progress() const;
+
+Q_SIGNALS:
+	void transitionStarted();
 
 private:
 	struct SlotScene {
@@ -52,10 +60,15 @@ private:
 	};
 
 	bool ensure();
+	// The user's transition the channel should copy now: its own by name, else OBS's chosen one.
+	// A new reference, or null.
+	obs_source_t *wantedOrigin() const;
 	obs_source_t *makeTransition();
 	void unwatchOrigin();
 	void mirrorOrigin();
 	static void originUpdated(void *data, calldata_t *call);
+	// The channel's own transition renamed in OBS: the channel keeps it under its new name.
+	static void originRenamed(void *data, calldata_t *call);
 	SlotScene &slotScene(Slot slot) { return slot == Slot::B ? b_ : a_; }
 	void prepare(Slot slot, const QString &itemId, int step = 0);
 	void transitionTo(obs_source_t *destination);

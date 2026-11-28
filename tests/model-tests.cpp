@@ -47,6 +47,12 @@ int main()
 		check(d.themes.size() == presetThemeKeys().size() && d.activeTheme() == &d.themes.first(),
 		      "defaults: the preset themes, the first active");
 		check(d.channels.size() == 1, "defaults: one channel");
+		check(d.channels.first().transition.isEmpty(), "defaults: the channel follows OBS's transition");
+		Project own = d;
+		own.channels.first().transition = QStringLiteral("Stinger");
+		check(Project::fromJson(own.toJson()).channels.first().transition == QStringLiteral("Stinger") &&
+			      Project::fromJson(d.toJson()).channels.first().transition.isEmpty(),
+		      "channel transition: its own kind is saved, following OBS stays empty");
 		check(d.templates.size() == presetTemplateKeys().size() && d.templates.first().steps == 2 &&
 			      d.templates.first().autoOutMs == 8000,
 		      "defaults: a two-step lower third that goes out by itself");

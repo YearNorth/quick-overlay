@@ -45,6 +45,7 @@ extern const char *columnRemove;
 extern const char *trash;
 extern const char *up;
 extern const char *down;
+extern const char *transition; // EasyMatrix's: the TAKE's transition.
 } // namespace icon
 
 // Text colour, and a faint version for disabled buttons.

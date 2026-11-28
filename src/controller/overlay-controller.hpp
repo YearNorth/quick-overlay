@@ -51,6 +51,17 @@ public:
 	void continueStep();
 	void clear();
 
+	// For EasyMatrix's presets (obs/integration.hpp), by the rundown item's stable id. Prepare
+	// makes the item the ready one, as a click in the panel does; TakeItem puts that item on air
+	// even if the operator selected another one since (on air already: nothing to do). False when
+	// the item is not in the rundown.
+	bool prepareItem(const QString &itemId);
+	bool takeItem(const QString &itemId);
+
+	// The channel's transition: one of OBS's by name, empty to follow the one chosen in OBS.
+	QString transition() const;
+	void setTransition(const QString &name);
+
 	// Reads a CSV or an Excel sheet into a list (the same file and sheet again refreshes it,
 	// keeping its rows' ids) and adds to the rundown the rows not in it yet, with the first
 	// template. False with `error` set.
@@ -116,6 +127,8 @@ Q_SIGNALS:
 	// Templates, themes, lists or rundown changed: the editors and the ready instance follow.
 	void projectEdited();
 	void channelActions(const quickoverlay::Actions &actions);
+	// The channel's transition was chosen in the panel: the renderer takes it.
+	void transitionChosen();
 	// A link was read (or not): `message` says why not, for the operator.
 	void listRead(bool ok, const QString &message);
 

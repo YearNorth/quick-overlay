@@ -68,7 +68,8 @@ add_library(qo-model STATIC
   src/model/project.cpp src/model/project.hpp
   src/model/csv.cpp src/model/csv.hpp
   src/model/channel-state.cpp src/model/channel-state.hpp
-  src/model/sources.cpp src/model/sources.hpp)
+  src/model/sources.cpp src/model/sources.hpp
+  src/model/integration.cpp src/model/integration.hpp)
 target_include_directories(qo-model PUBLIC src)
 target_link_libraries(qo-model PUBLIC Qt6::Core PRIVATE Qt6::CorePrivate)
 
@@ -76,6 +77,7 @@ add_library(quick-overlay MODULE
   src/plugin-main.cpp
   src/controller/overlay-controller.cpp src/controller/overlay-controller.hpp
   src/obs/channel-source.cpp src/obs/channel-source.hpp
+  src/obs/integration.cpp src/obs/integration.hpp
   src/net/http-get.cpp src/net/http-get.hpp
   src/obs/layer-scene.cpp src/obs/layer-scene.hpp
   src/surface/render-surface.cpp src/surface/render-surface.hpp
@@ -135,7 +137,7 @@ endforeach()
 option(QUICKOVERLAY_BUILD_TESTS "Build the tests" ON)
 if(QUICKOVERLAY_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   enable_testing()
-  foreach(_test model csv channel sources)
+  foreach(_test model csv channel sources integration)
     add_executable(qo-${_test}-tests tests/${_test}-tests.cpp)
     # QtGui for QColor: the model tests check the preset themes' contrast.
     target_link_libraries(qo-${_test}-tests PRIVATE qo-model Qt6::Gui Qt6::CorePrivate)

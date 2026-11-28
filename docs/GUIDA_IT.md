@@ -39,9 +39,11 @@ Il pannello resta aperto durante tutto lo spettacolo.
 - **L'elenco** è la scaletta: pallino rosso su ciò che è in onda, arancione su ciò che è pronto. Si trascina per riordinare al volo; doppio clic apre la riga nella Scaletta.
 - **I comandi**, da sinistra:
   - **Precedente** e **Prossimo** scelgono il prossimo TAKE;
+  - **la transizione** («Dissolvenza · 300 ms ▾») dice come entrerà il prossimo titolo; clic per sceglierla o cambiarne la durata (punto 10);
   - **TAKE** manda in onda la riga selezionata e passa alla successiva;
   - **Continue** passa al passo successivo; dopo l'ultimo la grafica esce;
   - **Clear** fa uscire la grafica.
+- **Sotto i comandi** una barra rossa sottile segue la transizione in corso.
 
 **TAKE sul titolo in onda.** Se selezioni il titolo già in onda e nel frattempo hai cambiato stile, tema, testi o passi, TAKE lo **aggiorna** con una transizione, restando al passo in cui è. Il tempo del passo riparte solo se hai cambiato la durata o i passi. Se non c'è niente da mandare in onda né da aggiornare, TAKE è spento.
 
@@ -104,11 +106,17 @@ Ogni passo ha il suo **tempo**: allo scadere compare il passo successivo, e dopo
 
 ## 10. Transizioni, FlyingLayers ed EasyMatrix
 
-La transizione tra un titolo e l'altro è una copia privata di quella **scelta nelle transizioni di OBS** (Dissolvenza, Taglio, FlyingLayers…), con le sue impostazioni e la sua **durata**. Se in OBS scegli un'altra transizione o ne cambi le impostazioni, QuickOverlay la segue. Se una transizione non si può copiare, usa una Dissolvenza.
+La transizione tra un titolo e l'altro si sceglie con il tasto a sinistra del TAKE, come in EasyMatrix. Il menu ha le transizioni di OBS (Dissolvenza, Taglio, FlyingLayers…) e la durata.
+
+- **«Quella scelta in OBS»**, all'inizio: QuickOverlay usa la transizione scelta nelle transizioni di OBS e la segue se ne scegli un'altra.
+- **Una transizione per QuickOverlay**: i titoli entrano sempre con quella, qualunque sia la transizione del Program. Per esempio la scena in taglio e il sottopancia in dissolvenza. Si salva con la collezione di scene; se la elimini in OBS, QuickOverlay torna a quella scelta in OBS.
+- **La durata è quella di OBS**, la stessa per QuickOverlay, EasyMatrix e il Program: cambiarla qui la cambia anche in OBS.
+
+QuickOverlay usa una copia privata della transizione, con le sue impostazioni: se le cambi in OBS, la copia le segue. Se una transizione non si può copiare, usa una Dissolvenza.
 
 Con **FlyingLayers** i livelli che restano uguali tra un titolo e l'altro (la fascia, il logo) restano fermi e cambia solo il testo.
 
-Con **EasyMatrix** i titoli vanno solo sulle uscite la cui scena contiene la sorgente QuickOverlay: per esempio sullo streaming e sui monitor di regia, ma non sul LED wall.
+Con **EasyMatrix** i titoli vanno solo sulle uscite la cui scena contiene la sorgente QuickOverlay: per esempio sullo streaming e sui monitor di regia, ma non sul LED wall. QuickOverlay è già pronto perché un preset di EasyMatrix prepari un titolo e il suo TAKE lo mandi in onda insieme alle uscite; serve una versione di EasyMatrix che lo usi.
 
 ## 11. Hotkey
 

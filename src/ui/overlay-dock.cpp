@@ -2,12 +2,17 @@
 // Copyright (C) 2026 YearNorth
 #include "ui/overlay-dock.hpp"
 #include "controller/overlay-controller.hpp"
+#include "obs/overlay-renderer.hpp"
 #include "ui/look.hpp"
 #include "ui/rundown-dialog.hpp"
 #include "ui/template-editor.hpp"
 
+#include <obs-frontend-api.h>
 #include <obs-module.h>
 
+#include <QComboBox>
+#include <QEvent>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
@@ -18,8 +23,11 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QShortcut>
+#include <QSignalBlocker>
+#include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 
 namespace quickoverlay {
 
@@ -56,6 +64,64 @@ QKeySequence takeKeys()
 {
 	return QKeySequence(Qt::CTRL | Qt::Key_Return);
 }
+
+// OBS's transitions by name, in OBS's order.
+QStringList obsTransitions()
+{
+	QStringList names;
+	obs_frontend_source_list list = {};
+	obs_frontend_get_transitions(&list);
+	for (size_t i = 0; i < list.sources.num; ++i)
+		names.append(QString::fromUtf8(obs_source_get_name(list.sources.array[i])));
+	obs_frontend_source_list_free(&list);
+	return names;
+}
+
+QString obsCurrentTransition()
+{
+	QString name;
+	if (obs_source_t *t = obs_frontend_get_current_transition()) {
+		name = QString::fromUtf8(obs_source_get_name(t));
+		obs_source_release(t);
+	}
+	return name;
+}
+
+} // namespace
+
+// The transition under way, red on the panel's track. Drawn here: macOS draws a QProgressBar
+// natively, in the system's accent colour, whatever the style sheet says.
+class TakeBar : public QWidget {
+public:
+	using QWidget::QWidget;
+	void setValue(float value)
+	{
+		if (value == value_)
+			return;
+		value_ = value;
+		update();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(Qt::NoPen);
+		p.setBrush(look::surfaceHigh);
+		p.drawRoundedRect(QRectF(rect()), 1, 1);
+		p.setBrush(look::onAir);
+		p.drawRoundedRect(QRectF(0, 0, width() * value_, height()), 1, 1);
+	}
+
+private:
+	float value_ = 0.0f;
+};
+
+namespace {
+// As EasyMatrix's: OBS's duration, the same for its TAKE.
+constexpr int minTransitionMs = 0;
+constexpr int maxTransitionMs = 20000;
 } // namespace
 
 OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidget(parent), controller_(controller)
@@ -97,10 +163,51 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	rundown_->setContextMenuPolicy(Qt::CustomContextMenu);
 	column->addWidget(rundown_, 1);
 
-	// The operator's flow from left to right: choose (previous, next), TAKE, Continue, and Clear
-	// last, at the edge, away from TAKE.
+	// The suite's TAKE row, as EasyMatrix's: what prepares on the left (previous, next, the
+	// transition, which takes the room left), TAKE, Continue, and Clear last, at the edge, apart.
 	auto *commands = new QHBoxLayout;
 	commands->setSpacing(6);
+	transition_ = new QPushButton(this);
+	transition_->setObjectName("transitionButton");
+	transition_->setIcon(look::lineIcon(look::icon::transition));
+	transition_->setIconSize(QSize(14, 14));
+	transition_->setAccessibleName(text("Dock.Transition.Name"));
+	transition_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+	// A narrow panel shortens the name with "…" rather than cutting it.
+	transition_->installEventFilter(this);
+	auto *transitionMenu = new QMenu(transition_);
+	auto *transitionPane = new QWidget;
+	auto *transitionForm = new QFormLayout(transitionPane);
+	transitionForm->setContentsMargins(8, 6, 8, 6);
+	transitions_ = new QComboBox(transitionPane);
+	transitions_->setToolTip(text("Dock.Transitions.Tip"));
+	duration_ = new QSpinBox(transitionPane);
+	duration_->setRange(minTransitionMs, maxTransitionMs);
+	duration_->setSingleStep(100);
+	duration_->setSuffix(QStringLiteral(" ms"));
+	duration_->setToolTip(text("Dock.Duration.Tip"));
+	transitionForm->addRow(text("Dock.Transition"), transitions_);
+	transitionForm->addRow(text("Dock.Duration"), duration_);
+	auto *transitionAction = new QWidgetAction(transitionMenu);
+	transitionAction->setDefaultWidget(transitionPane);
+	transitionMenu->addAction(transitionAction);
+	connect(transition_, &QPushButton::clicked, this, [this, transitionMenu] {
+		refreshTransition();
+		transitionMenu->exec(transition_->mapToGlobal(QPoint(0, transition_->height())));
+		// The duration may still be in the editor when the menu closes.
+		if (duration_->value() != obs_frontend_get_transition_duration())
+			obs_frontend_set_transition_duration(duration_->value());
+		refreshTransition();
+	});
+	connect(transitions_, &QComboBox::activated, this, [this](int index) {
+		if (controller_)
+			controller_->setTransition(transitions_->itemData(index).toString());
+	});
+	connect(duration_, &QSpinBox::editingFinished, this, [this] {
+		if (duration_->value() != obs_frontend_get_transition_duration())
+			obs_frontend_set_transition_duration(duration_->value());
+		refreshTransition();
+	});
 	previous_ = look::iconButton(look::icon::previous, text("Dock.Previous.Tip"), QStringLiteral("<"));
 	next_ = look::iconButton(look::icon::next, text("Dock.Next.Tip"), QStringLiteral(">"));
 	continue_ = look::iconButton(look::icon::continueStep, text("Dock.Continue.Tip"), QStringLiteral(">>"));
@@ -109,13 +216,37 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	take_->setObjectName("take");
 	takeTip_ = text("Dock.Take.Tip").arg(takeKeys().toString(QKeySequence::NativeText));
 	take_->setToolTip(takeTip_);
+	take_->setMinimumSize(72, 26); // The suite's TAKE: never narrower, never the whole row.
 	commands->addWidget(previous_);
 	commands->addWidget(next_);
-	commands->addStretch(1);
+	commands->addWidget(transition_, 1);
 	commands->addWidget(take_);
 	commands->addWidget(continue_);
+	commands->addSpacing(6); // Clear apart from TAKE.
 	commands->addWidget(clear_);
-	column->addLayout(commands);
+	// The transition under way, as under EasyMatrix's TAKE.
+	auto *commandsColumn = new QVBoxLayout;
+	commandsColumn->setContentsMargins(0, 0, 0, 0);
+	commandsColumn->setSpacing(3);
+	commandsColumn->addLayout(commands);
+	progress_ = new TakeBar(this);
+	progress_->setFixedHeight(3);
+	// Its room is kept when hidden, so the panel does not jump at every TAKE.
+	auto policy = progress_->sizePolicy();
+	policy.setRetainSizeWhenHidden(true);
+	progress_->setSizePolicy(policy);
+	progress_->hide();
+	commandsColumn->addWidget(progress_);
+	column->addLayout(commandsColumn);
+	progressTimer_ = new QTimer(this);
+	progressTimer_->setInterval(30);
+	connect(progressTimer_, &QTimer::timeout, this, [this] {
+		const float progress = renderer_ ? renderer_->progress() : -1.0f;
+		progress_->setVisible(progress >= 0.0f);
+		progress_->setValue(qMax(0.0f, progress));
+		if (progress < 0.0f)
+			progressTimer_->stop();
+	});
 
 	auto *shortcut = new QShortcut(takeKeys(), this);
 	shortcut->setContext(Qt::WidgetWithChildrenShortcut);
@@ -149,12 +280,66 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 			});
 		});
 	connect(controller, &OverlayController::stateChanged, this, &OverlayDock::refresh);
+	connect(controller, &OverlayController::transitionChosen, this, &OverlayDock::refreshTransition);
 	// A link read in the background: only a failure is worth a word.
 	connect(controller, &OverlayController::listRead, this, [this](bool ok, const QString &message) {
 		if (!ok)
 			QMessageBox::warning(this, text("Import.Link.Title"), message);
 	});
 	refresh();
+	refreshTransition();
+}
+
+void OverlayDock::setRenderer(OverlayRenderer *renderer)
+{
+	renderer_ = renderer;
+	if (renderer)
+		connect(renderer, &OverlayRenderer::transitionStarted, progressTimer_, [this] { progressTimer_->start(); });
+}
+
+void OverlayDock::refreshTransition()
+{
+	if (!controller_)
+		return;
+	const QString own = controller_->transition();
+	const QStringList names = obsTransitions();
+	const QString current = obsCurrentTransition();
+	// Its own one, while OBS has it; otherwise the one chosen in OBS, as the renderer does.
+	const bool hasOwn = !own.isEmpty() && names.contains(own);
+	{
+		const QSignalBlocker block(transitions_);
+		transitions_->clear();
+		transitions_->addItem(text("Dock.Transition.FollowObs").arg(current), QString());
+		for (const auto &name : names)
+			transitions_->addItem(name, name);
+		transitions_->setCurrentIndex(hasOwn ? transitions_->findData(own) : 0);
+	}
+	const int ms = obs_frontend_get_transition_duration();
+	if (!duration_->hasFocus()) {
+		const QSignalBlocker block(duration_);
+		duration_->setValue(ms);
+	}
+	// The button says what TAKE will do: the transition and its duration.
+	transitionText_ = QStringLiteral("%1 · %2 ms ▾").arg(hasOwn ? own : current).arg(ms);
+	elideTransition();
+	transition_->setToolTip(transitionText_.chopped(2) + QStringLiteral("\n") +
+				text(hasOwn ? "Dock.Transition.Own.Tip" : "Dock.Transition.Obs.Tip"));
+}
+
+bool OverlayDock::eventFilter(QObject *watched, QEvent *event)
+{
+	if (watched == transition_ && event->type() == QEvent::Resize)
+		elideTransition();
+	return QWidget::eventFilter(watched, event);
+}
+
+void OverlayDock::elideTransition()
+{
+	// The room for text: the button less its icon and the padding of the style sheet.
+	const int room = transition_->width() - transition_->iconSize().width() - 26;
+	const QString shown = transition_->fontMetrics().elidedText(transitionText_, Qt::ElideRight, qMax(0, room));
+	// Too narrow for a few letters: the icon alone, the name in the tooltip.
+	transition_->setText(shown.size() < 4 && shown != transitionText_ ? QString() : shown);
 }
 
 void OverlayDock::rebuildRundown()
@@ -321,6 +506,8 @@ void OverlayDock::newItem()
 
 void OverlayDock::shutdown()
 {
+	progressTimer_->stop();
+	renderer_ = nullptr;
 	delete editor_.data();
 	delete lists_.data();
 }

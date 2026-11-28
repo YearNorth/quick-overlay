@@ -161,10 +161,12 @@ struct RundownItem {
 };
 
 // A channel's transitions last as long as OBS's (Scene Transitions → Duration), as EasyMatrix's
-// TAKE does: one duration for the whole suite.
+// TAKE does: one duration for the whole suite. The kind is the channel's own, as EasyMatrix's:
+// one of OBS's transitions by name, chosen in the panel; empty follows the one chosen in OBS.
 struct Channel {
 	QString id;
 	QString name;
+	QString transition;
 };
 
 // ---- Project -----------------------------------------------------------------------------------

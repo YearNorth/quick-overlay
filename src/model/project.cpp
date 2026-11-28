@@ -703,8 +703,12 @@ QByteArray Project::toJson() const
 	root.insert("rundown", rundownJson);
 
 	QJsonArray channelsJson;
-	for (const auto &c : channels)
-		channelsJson.append(QJsonObject{{"id", c.id}, {"name", c.name}});
+	for (const auto &c : channels) {
+		QJsonObject o{{"id", c.id}, {"name", c.name}};
+		if (!c.transition.isEmpty())
+			o.insert("transition", c.transition);
+		channelsJson.append(o);
+	}
 	root.insert("channels", channelsJson);
 	if (!extraColumns.isEmpty())
 		root.insert("columns", stringArray(extraColumns));
@@ -777,6 +781,7 @@ Project Project::fromJson(const QByteArray &json)
 
 	p.channels = readList<Channel>(root.value("channels"), [](const QJsonObject &o, Channel &c) {
 		c.name = o.value("name").toString();
+		c.transition = o.value("transition").toString();
 		return true;
 	});
 
@@ -795,7 +800,7 @@ Project Project::fromJson(const QByteArray &json)
 
 	// Every project has a channel to play on; the defaults only fill what is missing.
 	if (p.channels.isEmpty())
-		p.channels.append({newId(), QStringLiteral("1")});
+		p.channels.append({newId(), QStringLiteral("1"), {}});
 	if (p.themes.isEmpty())
 		p.themes.append(defaultTheme(QStringLiteral("Default")));
 	if (!p.theme(p.activeThemeId))
@@ -809,7 +814,7 @@ Project Project::defaults()
 	for (const auto &key : presetThemeKeys())
 		p.themes.append(presetTheme(key));
 	p.activeThemeId = p.themes.first().id;
-	p.channels.append({newId(), QStringLiteral("1")});
+	p.channels.append({newId(), QStringLiteral("1"), {}});
 	for (const auto &key : presetTemplateKeys())
 		p.templates.append(presetTemplate(key));
 	return p;

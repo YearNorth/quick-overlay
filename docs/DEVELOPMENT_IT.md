@@ -39,6 +39,7 @@ Le azioni del canale sono scritte anche nel log di OBS (`[quick-overlay]`).
 
 1. Richieste vendor obs-websocket per gli stessi comandi, più «imposta campo».
 2. v1.1: codice QR, più canali, preset overlay.
+3. EasyMatrix: titoli nei preset e TAKE unico, con l'interfaccia di `docs/INTEGRATION.md` (piano, punto 5.6).
 
 ## Requisiti
 
@@ -91,11 +92,11 @@ scripts/check-windows-dll.sh build-release-win-arm64/quick-overlay.dll arm64
 - `src/plugin-main.cpp`: caricamento del modulo, dock, hotkey, salvataggio nella collezione, eventi di OBS
 - `src/model/`: temi (anche i predefiniti), template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; lettura di Excel e dei link (`sources.cpp`); regole del canale (preparazione, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
 - `src/controller/`: il controller sul thread Qt, che esegue i comandi da pannello e hotkey
-- `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`) e il motore del canale (scene A/B, transizione)
+- `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`), il motore del canale (scene A/B, transizione) e l'interfaccia per gli altri plugin (`integration.cpp`, descritta in `docs/INTEGRATION.md`)
 - `src/net/`: scaricamento HTTPS con la libreria di sistema
 - `src/surface/`: superficie `obs_display` (da MultiMonitor)
 - `src/ui/`: stile e icone (da EasyMatrix), il pannello, la Scaletta, l'editor e la sua anteprima
-- `tests/`: test del modello (con i temi predefiniti), del CSV, del canale, di Excel e dei link (`ctest --test-dir build-release-mac`)
+- `tests/`: test del modello (con i temi predefiniti), del CSV, del canale, di Excel e dei link, dello stato per gli altri plugin e dei testi delle traduzioni (`ctest --test-dir build-release-mac`)
 - `data/locale/`: traduzioni (en-US, it-IT)
 - `cmake/`: toolchain clang-cl per Windows, Info.plist e risorsa di versione
 - `scripts/`: bootstrap delle dipendenze e verifica delle DLL

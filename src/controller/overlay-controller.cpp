@@ -72,6 +72,7 @@ void OverlayController::loadProject(const Project &project)
 	updateTimer();
 	syncCue();
 	Q_EMIT projectEdited();
+	Q_EMIT transitionChosen(); // The collection's own choice of transition.
 	Q_EMIT stateChanged();
 }
 
@@ -87,6 +88,43 @@ void OverlayController::select(int index)
 	selected_ = project_.rundown.isEmpty() ? -1 : qBound(0, index, int(project_.rundown.size()) - 1);
 	syncCue();
 	Q_EMIT stateChanged();
+}
+
+bool OverlayController::prepareItem(const QString &itemId)
+{
+	for (int i = 0; i < project_.rundown.size(); ++i)
+		if (project_.rundown[i].id == itemId) {
+			if (i != selected_)
+				select(i);
+			return true;
+		}
+	return false;
+}
+
+bool OverlayController::takeItem(const QString &itemId)
+{
+	if (!project_.item(itemId))
+		return false;
+	if (itemId == channel_.onAirItem())
+		return true; // On air already: TAKE would only update it, and a preset does not.
+	prepareItem(itemId);
+	take();
+	return true;
+}
+
+QString OverlayController::transition() const
+{
+	return project_.channels.isEmpty() ? QString() : project_.channels.first().transition;
+}
+
+void OverlayController::setTransition(const QString &name)
+{
+	if (project_.channels.isEmpty() || project_.channels.first().transition == name)
+		return;
+	project_.channels.first().transition = name;
+	Q_EMIT transitionChosen();
+	Q_EMIT stateChanged();
+	saveLater_.start();
 }
 
 void OverlayController::previous()

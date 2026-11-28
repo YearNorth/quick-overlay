@@ -49,13 +49,31 @@ bool OverlayRenderer::ensure()
 	return true;
 }
 
+obs_source_t *OverlayRenderer::wantedOrigin() const
+{
+	const QString own = controller_ ? controller_->transition() : QString();
+	if (!own.isEmpty()) {
+		obs_frontend_source_list list = {};
+		obs_frontend_get_transitions(&list);
+		obs_source_t *found = nullptr;
+		for (size_t i = 0; i < list.sources.num; ++i)
+			if (!found && QString::fromUtf8(obs_source_get_name(list.sources.array[i])) == own)
+				found = obs_source_get_ref(list.sources.array[i]);
+		obs_frontend_source_list_free(&list);
+		if (found)
+			return found;
+		// Deleted in OBS: OBS's chosen one meanwhile, the channel's choice kept for when it is back.
+	}
+	return obs_frontend_get_current_transition();
+}
+
 obs_source_t *OverlayRenderer::makeTransition()
 {
-	// As EasyMatrix: a private copy of the user's transition, settings included; here the one
-	// chosen in OBS's transitions (Dissolvenza, Taglio, FlyingLayers…), followed when it changes.
+	// As EasyMatrix: a private copy of the user's transition, settings included: the channel's own
+	// (Dissolvenza, Taglio, FlyingLayers…) or the one chosen in OBS's transitions.
 	unwatchOrigin();
 	obs_source_t *t = nullptr;
-	if (obs_source_t *user = obs_frontend_get_current_transition()) {
+	if (obs_source_t *user = wantedOrigin()) {
 		t = obs_source_duplicate(user, transitionName, true);
 		if (t == user) { // Not duplicable: it comes back as itself, and is OBS's own.
 			obs_source_release(t);
@@ -63,9 +81,12 @@ obs_source_t *OverlayRenderer::makeTransition()
 		}
 		if (t) {
 			origin_ = obs_source_get_weak_source(user);
-			signal_handler_connect(obs_source_get_signal_handler(user), "update", originUpdated, this);
-			blog(LOG_INFO, "[quick-overlay] channel transition: OBS: %s (%s)", obs_source_get_name(user),
-			     obs_source_get_id(user));
+			auto *signals = obs_source_get_signal_handler(user);
+			signal_handler_connect(signals, "update", originUpdated, this);
+			signal_handler_connect(signals, "rename", originRenamed, this);
+			blog(LOG_INFO, "[quick-overlay] channel transition: %s: %s (%s)",
+			     controller_ && !controller_->transition().isEmpty() ? "own" : "OBS",
+			     obs_source_get_name(user), obs_source_get_id(user));
 		}
 		obs_source_release(user);
 	}
@@ -87,7 +108,9 @@ void OverlayRenderer::unwatchOrigin()
 	if (!origin_)
 		return;
 	if (obs_source_t *user = obs_weak_source_get_source(origin_)) {
-		signal_handler_disconnect(obs_source_get_signal_handler(user), "update", originUpdated, this);
+		auto *signals = obs_source_get_signal_handler(user);
+		signal_handler_disconnect(signals, "update", originUpdated, this);
+		signal_handler_disconnect(signals, "rename", originRenamed, this);
 		obs_source_release(user);
 	}
 	obs_weak_source_release(origin_);
@@ -99,6 +122,20 @@ void OverlayRenderer::originUpdated(void *data, calldata_t *)
 	// Any thread: the copy takes the settings on the UI thread.
 	auto *self = static_cast<OverlayRenderer *>(data);
 	QMetaObject::invokeMethod(self, [self] { self->mirrorOrigin(); }, Qt::QueuedConnection);
+}
+
+void OverlayRenderer::originRenamed(void *data, calldata_t *call)
+{
+	auto *self = static_cast<OverlayRenderer *>(data);
+	const QString from = QString::fromUtf8(calldata_string(call, "prev_name"));
+	const QString to = QString::fromUtf8(calldata_string(call, "new_name"));
+	QMetaObject::invokeMethod(
+		self,
+		[self, from, to] {
+			if (self->controller_ && self->controller_->transition() == from)
+				self->controller_->setTransition(to);
+		},
+		Qt::QueuedConnection);
 }
 
 void OverlayRenderer::mirrorOrigin()
@@ -125,6 +162,15 @@ void OverlayRenderer::followTransition()
 		return;
 	}
 	swapPending_ = false;
+	// Still the same transition: the copy already follows its settings.
+	if (obs_source_t *wanted = wantedOrigin()) {
+		obs_weak_source_t *weak = obs_source_get_weak_source(wanted);
+		const bool same = origin_ && weak == origin_;
+		obs_weak_source_release(weak);
+		obs_source_release(wanted);
+		if (same)
+			return;
+	}
 	obs_source_t *t = makeTransition();
 	if (!t)
 		return; // The old one stays.
@@ -200,6 +246,12 @@ void OverlayRenderer::transitionTo(obs_source_t *destination)
 	}
 	transitioning_ = true;
 	settle_.start();
+	Q_EMIT transitionStarted();
+}
+
+float OverlayRenderer::progress() const
+{
+	return transitioning_ && transition_ ? qBound(0.0f, obs_transition_get_time(transition_), 1.0f) : -1.0f;
 }
 
 void OverlayRenderer::settle()
