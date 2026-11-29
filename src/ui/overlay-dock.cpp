@@ -23,6 +23,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSignalBlocker>
+#include <QStyledItemDelegate>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -34,19 +35,9 @@ QString text(const char *key)
 	return QString::fromUtf8(obs_module_text(key));
 }
 
-// A small round mark before a rundown item: red on air, orange ready, none otherwise.
-QIcon stateMark(const QColor &color)
-{
-	QPixmap pixmap(16, 16);
-	pixmap.setDevicePixelRatio(2.0);
-	pixmap.fill(Qt::transparent);
-	QPainter painter(&pixmap);
-	painter.setRenderHint(QPainter::Antialiasing);
-	painter.setPen(Qt::NoPen);
-	painter.setBrush(color);
-	painter.drawEllipse(QRectF(1, 1, 6, 6));
-	return QIcon(pixmap);
-}
+// What a rundown row shows before its title: a red dot on air, an orange one ready.
+enum RowState { Idle = 0, Ready = 1, OnAir = 2 };
+constexpr int StateRole = Qt::UserRole + 1;
 
 // The Scaletta and the editor: utility windows that stay above OBS's window, so a click in the
 // panel during the show does not send them behind it.
@@ -85,6 +76,47 @@ QString obsCurrentTransition()
 }
 
 } // namespace
+
+// The suite's list row, the same in every panel (TimeManager's timers too): 28 px; the selected row
+// with the panel's raised background and a 1 px accent border, whether the list has the focus or not
+// (macOS's own focus ring changes colour with the focus); a 6 px state dot 10 px from the edge; the
+// text 24 px from the edge, shortened with "…".
+class RundownRowDelegate : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+
+	void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+	{
+		p->save();
+		p->setRenderHint(QPainter::Antialiasing);
+		if (option.state & QStyle::State_Selected) {
+			p->setPen(QPen(look::accent, 1));
+			p->setBrush(look::surfaceHigh);
+			p->drawRoundedRect(QRectF(option.rect).adjusted(1.5, 1.5, -1.5, -1.5), 4, 4);
+		}
+		const QRect area = option.rect.adjusted(10, 0, -10, 0);
+		const int state = index.data(StateRole).toInt();
+		if (state != Idle) {
+			p->setPen(Qt::NoPen);
+			p->setBrush(state == OnAir ? look::onAir : look::pending);
+			p->drawEllipse(QRectF(area.left(), option.rect.center().y() - 2.5, 6, 6));
+		}
+		p->setPen(look::text);
+		p->setFont(option.font);
+		const QRect textRect = area.adjusted(14, 0, 0, 0); // Text at 24 px.
+		p->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft,
+			    QFontMetrics(option.font)
+				    .elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight, textRect.width()));
+		p->restore();
+	}
+
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+	{
+		QSize size = QStyledItemDelegate::sizeHint(option, index);
+		size.setHeight(28);
+		return size;
+	}
+};
 
 // The transition under way, red on the panel's track. Drawn here: macOS draws a QProgressBar
 // natively, in the system's accent colour, whatever the style sheet says.
@@ -166,6 +198,7 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	rundown_ = new QListWidget(this);
 	rundown_->setToolTip(text("Dock.Rundown.Tip"));
 	rundown_->setUniformItemSizes(true);
+	rundown_->setItemDelegate(new RundownRowDelegate(rundown_));
 	// Dragged to reorder; right click for the item's commands.
 	rundown_->setDragDropMode(QAbstractItemView::InternalMove);
 	rundown_->setDefaultDropAction(Qt::MoveAction);
@@ -318,15 +351,12 @@ void OverlayDock::refresh()
 	const auto &project = controller_->project();
 	const auto &channel = controller_->channel();
 
-	const QIcon none = stateMark(Qt::transparent);
-	const QIcon onAir = stateMark(look::onAir);
-	const QIcon ready = stateMark(look::pending);
 	for (int i = 0; i < rundown_->count(); ++i) {
 		auto *row = rundown_->item(i);
 		const QString id = row->data(Qt::UserRole).toString();
-		row->setIcon(channel.isOnAir() && id == channel.onAirItem()    ? onAir
-			     : channel.hasReady() && id == channel.readyItem() ? ready
-									       : none);
+		row->setData(StateRole, channel.isOnAir() && id == channel.onAirItem()    ? OnAir
+					: channel.hasReady() && id == channel.readyItem() ? Ready
+											  : Idle);
 	}
 	{
 		const QSignalBlocker block(rundown_);
