@@ -173,7 +173,7 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	column->addWidget(rundown_, 1);
 
 	// The suite's TAKE row, only for putting on air: the transition, which takes the room left,
-	// TAKE, Continue, and Clear last, at the edge, apart.
+	// TAKE, Continue, and Clear last, at the edge; the same space between all of them.
 	auto *commands = new QHBoxLayout;
 	commands->setSpacing(6);
 	// Only the kind: the duration is OBS's, set in OBS.
@@ -196,7 +196,6 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	commands->addWidget(transition_, 1);
 	commands->addWidget(take_);
 	commands->addWidget(continue_);
-	commands->addSpacing(6); // Clear apart from TAKE.
 	commands->addWidget(clear_);
 	// The transition under way, as under EasyMatrix's TAKE.
 	auto *commandsColumn = new QVBoxLayout;

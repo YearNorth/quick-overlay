@@ -25,7 +25,7 @@ class TemplateEditor;
 // on that row). At the top the rundown's cursor (Precedente, Prossimo), the step on air and its
 // time in the middle, the panel's buttons on the right. At the bottom the suite's TAKE row, only
 // for putting on air: the transition (Follow Program or one of OBS's), TAKE, Continue, and Clear
-// last at the edge, apart; a thin bar under it follows the transition.
+// last at the edge, the same space between all; a thin bar under it follows the transition.
 // In the header: information, the Scaletta (what and when), the editor (how it looks). No video inside it: as EasyMatrix found, a native view in a dock is not
 // reliable in OBS; the preview is in the editor, a window of its own.
 class OverlayDock : public QWidget {
