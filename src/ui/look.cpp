@@ -4,6 +4,9 @@
 // MultiMonitor's look.cpp. TAKE is EasyMatrix's: red and bold.
 #include "ui/look.hpp"
 
+#include <obs-module.h>
+
+#include <QMessageBox>
 #include <QPixmap>
 #include <QPushButton>
 #include <QStyle>
@@ -32,6 +35,8 @@ QPushButton, QToolButton { background: #2d2f37; color: #e9eaf0; border: 1px soli
 QPushButton:hover, QToolButton:hover { background: #383b45; }
 QPushButton:disabled, QToolButton:disabled { color: #6e7180; background: #292a31; border-color: #363842; }
 QPushButton:checked, QToolButton:checked { background: #383b45; border-color: #4c7fe0; }
+QPushButton:focus, QToolButton:focus { border-color: #3f424e; } /* OBS's themes mark the focused button: in the suite every button looks the same. */
+QPushButton:checked:focus, QToolButton:checked:focus { border-color: #4c7fe0; }
 QComboBox, QLineEdit, QSpinBox { background: #2d2f37; color: #e9eaf0; border: 1px solid #3f424e; border-radius: 4px; padding: 3px 6px; min-height: 18px; selection-background-color: #4c7fe0; }
 QComboBox:hover, QLineEdit:hover, QSpinBox:hover { border-color: #4b4f5d; }
 QComboBox:focus, QLineEdit:focus, QSpinBox:focus { border-color: #4c7fe0; }
@@ -158,6 +163,21 @@ void setStyleProperty(QWidget *widget, const char *name, const QString &value)
 	widget->setProperty(name, value);
 	widget->style()->unpolish(widget);
 	widget->style()->polish(widget);
+}
+
+bool confirm(QWidget *parent, const QString &title, const QString &question, const QString &action)
+{
+	QMessageBox box(parent);
+	box.setStyleSheet(styleSheet());
+	box.setIcon(QMessageBox::Warning);
+	box.setWindowTitle(title);
+	box.setTextFormat(Qt::PlainText); // Names are data, never markup.
+	box.setText(question);
+	auto *accept = box.addButton(action, QMessageBox::AcceptRole);
+	auto *cancel = box.addButton(QString::fromUtf8(obs_module_text("Common.Cancel")), QMessageBox::RejectRole);
+	box.setDefaultButton(cancel);
+	box.exec();
+	return box.clickedButton() == accept;
 }
 
 } // namespace quickoverlay::look

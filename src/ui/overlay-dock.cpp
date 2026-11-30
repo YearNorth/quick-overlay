@@ -467,9 +467,21 @@ void OverlayDock::showRundownMenu(const QPoint &at)
 	connect(menu.addAction(text("Rundown.Open")), &QAction::triggered, this, [this] { showLists(); });
 	if (!id.isEmpty()) {
 		menu.addSeparator();
-		auto *remove = menu.addAction(text("Rundown.Remove"));
+		// "…": it asks first, as in the Scaletta.
+		auto *remove = menu.addAction(text("Rundown.Remove") + QStringLiteral("…"));
 		// The title on air stays on air; only its place in the rundown goes.
-		connect(remove, &QAction::triggered, controller_, [c = controller_, id] { c->removeRundownItem(id); });
+		connect(remove, &QAction::triggered, this, [this, id] {
+			if (!controller_)
+				return;
+			const auto *item = controller_->project().item(id);
+			if (!item)
+				return;
+			if (look::confirm(this, text("Rundown.Title"),
+					  text("Rundown.RemoveRow.Confirm").arg(controller_->project().titleOf(*item)),
+					  text("Common.Delete")) &&
+			    controller_)
+				controller_->removeRundownItem(id);
+		});
 	}
 	menu.exec(rundown_->viewport()->mapToGlobal(at));
 }

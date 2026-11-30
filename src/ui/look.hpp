@@ -53,5 +53,8 @@ QIcon lineIcon(const char *body);
 QPushButton *iconButton(const char *body, const QString &description, const QString &fallbackText);
 // Re-reads the style sheet after a property the sheet selects on has changed.
 void setStyleProperty(QWidget *widget, const char *name, const QString &value);
+// The suite's confirmation, as EasyMatrix's: a warning, the question, the button saying what it
+// does ("Delete") and Cancel, which is the default. True when the action is chosen.
+bool confirm(QWidget *parent, const QString &title, const QString &question, const QString &action);
 
 } // namespace quickoverlay::look

@@ -7,6 +7,8 @@
 - Righe della scaletta nel pannello come nelle altre liste della suite: alte 28 px, pallino più piccolo e nitido, riga selezionata con il bordo blu anche quando la lista non ha il focus.
 - Interfaccia per gli altri plugin (`docs/INTEGRATION.md`): un preset di EasyMatrix potrà preparare un titolo e mandarlo in onda con il suo TAKE.
 - **Informazioni** uguale in tutti i plugin YearNorth: marchio Y→N↑ e «by YearNorth», «Sviluppato da Giordano Fiacchini», licenza e versione provata di OBS, link ai sorgenti, pulsanti Offrimi un caffè, Pagina del plugin e Chiudi. Copyright di YearNorth.
+- **Conferme** come in EasyMatrix: il pulsante dice cosa fa (**Elimina**, come la voce di menu) e **Annulla** è quello predefinito. Togliere una riga dal menu del pannello ora chiede conferma, come nella Scaletta.
+- Spazi e pulsanti come nel resto della suite: editor con margini di 10 px e 6 tra i controlli; il pulsante con il focus non cambia aspetto con il tema di OBS.
 
 ---
 
@@ -15,6 +17,8 @@
 - Rundown rows in the panel as in the suite's other lists: 28 px high, a smaller sharp dot, the selected row with a blue border even when the list has no focus.
 - Interface for the other plugins (`docs/INTEGRATION.md`): an EasyMatrix preset will be able to prepare a title and put it on air with its TAKE.
 - **About** is the same in every YearNorth plugin: Y→N↑ mark and "by YearNorth", "Developed by Giordano Fiacchini", licence and tested OBS version, source link, Buy me a coffee, Plugin page and Close buttons. Copyright YearNorth.
+- **Confirmations** as in EasyMatrix: the button says what it does (**Delete**, as the menu item) and **Cancel** is the default. Removing a row from the panel's menu now asks first, as in the Scaletta.
+- Spacing and buttons as in the rest of the suite: the editor with 10 px margins and 6 between controls; the focused button no longer changes look with the OBS theme.
 
 ## 0.1.1 — 28 novembre 2026 · Correzione / Fix
 

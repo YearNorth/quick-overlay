@@ -185,7 +185,7 @@ QListWidget::item { padding: 1px 4px; }
 	auto *templatePage = new QWidget;
 	auto *tp = new QVBoxLayout(templatePage);
 	tp->setContentsMargins(6, 6, 6, 6);
-	tp->setSpacing(4);
+	tp->setSpacing(6);
 	templates_ = new QComboBox;
 	auto *newTemplate = look::iconButton(look::icon::plus, text("Editor.Template.New.Tip"), QStringLiteral("+"));
 	auto *removeTemplate =
@@ -276,7 +276,7 @@ QListWidget::item { padding: 1px 4px; }
 	lf->addRow(label(text("Editor.Opacity")), opacity_);
 	auto *fontLayout = new QVBoxLayout;
 	fontLayout->setContentsMargins(0, 0, 0, 0);
-	fontLayout->setSpacing(4);
+	fontLayout->setSpacing(6);
 	auto *fontLine = row({fontRef_, fontSize_, bold_, italic_});
 	fontLine->setStretch(0, 1);
 	fontLayout->addLayout(fontLine);
@@ -285,7 +285,7 @@ QListWidget::item { padding: 1px 4px; }
 	lf->addRow(label(text("Editor.Font")), fontRows_);
 	auto *imageLayout = new QVBoxLayout;
 	imageLayout->setContentsMargins(0, 0, 0, 0);
-	imageLayout->setSpacing(4);
+	imageLayout->setSpacing(6);
 	auto *imageLine = row({imagePath_, browse});
 	imageLine->setStretch(0, 1);
 	imageLayout->addLayout(imageLine);
@@ -305,7 +305,7 @@ QListWidget::item { padding: 1px 4px; }
 	auto *themePage = new QWidget;
 	auto *th = new QVBoxLayout(themePage);
 	th->setContentsMargins(6, 6, 6, 6);
-	th->setSpacing(4);
+	th->setSpacing(6);
 	themes_ = new QComboBox;
 	themes_->setToolTip(text("Editor.Theme.Active.Tip"));
 	auto *newTheme = look::iconButton(look::icon::plus, text("Editor.Theme.New.Tip"), QStringLiteral("+"));
@@ -391,13 +391,13 @@ QListWidget::item { padding: 1px 4px; }
 	hint->setObjectName("muted");
 	hint->setWordWrap(true);
 	auto *right = new QVBoxLayout;
-	right->setSpacing(4);
+	right->setSpacing(6);
 	right->addWidget(preview_, 1);
 	right->addWidget(hint);
 	right->addLayout(previewRow);
 
 	auto *body = new QHBoxLayout(this);
-	body->setContentsMargins(8, 8, 8, 8);
+	body->setContentsMargins(10, 10, 10, 10); // The suite's dialog: 10 px margins, 8 between blocks.
 	body->setSpacing(8);
 	body->addWidget(tabs_);
 	body->addLayout(right, 1);

@@ -546,7 +546,7 @@ void RundownDialog::removeRows(const QStringList &ids)
 	if (ids.size() == 1)
 		if (const auto *it = controller_->project().item(ids.first()))
 			question = text("Rundown.RemoveRow.Confirm").arg(controller_->project().titleOf(*it));
-	if (QMessageBox::question(this, text("Rundown.Title"), question) != QMessageBox::Yes)
+	if (!look::confirm(this, text("Rundown.Title"), question, text("Common.Delete")))
 		return;
 	for (const auto &id : ids) {
 		checked_.remove(id);
@@ -570,8 +570,8 @@ void RundownDialog::removeColumn(const QString &field)
 			text("Rundown.Column.InUse").arg(fieldTitle(field), styles.join(QStringLiteral(", "))));
 		return;
 	}
-	if (QMessageBox::question(this, text("Rundown.Title"),
-				  text("Rundown.RemoveColumn.Confirm").arg(fieldTitle(field))) == QMessageBox::Yes)
+	if (look::confirm(this, text("Rundown.Title"), text("Rundown.RemoveColumn.Confirm").arg(fieldTitle(field)),
+			  text("Common.Delete")))
 		controller_->removeColumn(field);
 }
 
@@ -724,8 +724,8 @@ void RundownDialog::showSourcesMenu()
 		sub->addSeparator();
 		connect(sub->addAction(text("Rundown.Sources.Remove") + QStringLiteral("…")), &QAction::triggered, this,
 			[this, id] {
-				if (QMessageBox::question(this, text("Rundown.Title"),
-							  text("Rundown.Sources.Remove.Confirm")) == QMessageBox::Yes)
+				if (look::confirm(this, text("Rundown.Title"), text("Rundown.Sources.Remove.Confirm"),
+						  text("Common.Delete")))
 					controller_->removeList(id);
 			});
 	}
