@@ -6,6 +6,7 @@
 - Pannello riordinato: Precedente e Prossimo in alto a sinistra, il passo e il suo tempo in alto al centro; in basso solo la messa in onda (transizione, TAKE largo almeno 72 px, Continue, Clear, con lo stesso spazio tra tutti) con una barra rossa sottile che segue la transizione.
 - Righe della scaletta nel pannello come nelle altre liste della suite: alte 28 px, pallino più piccolo e nitido, riga selezionata con il bordo blu anche quando la lista non ha il focus.
 - Interfaccia per gli altri plugin (`docs/INTEGRATION.md`): un preset di EasyMatrix potrà preparare un titolo e mandarlo in onda con il suo TAKE.
+- **Informazioni** uguale in tutti i plugin YearNorth: marchio Y→N↑ e «by YearNorth», «Sviluppato da Giordano Fiacchini», licenza e versione provata di OBS, link ai sorgenti, pulsanti Offrimi un caffè, Pagina del plugin e Chiudi. Copyright di YearNorth.
 
 ---
 
@@ -13,6 +14,7 @@
 - Panel rearranged: Previous and Next top left, the step and its time top centre; at the bottom only putting on air (transition, TAKE at least 72 px wide, Continue, Clear, the same space between all) with a thin red bar following the transition.
 - Rundown rows in the panel as in the suite's other lists: 28 px high, a smaller sharp dot, the selected row with a blue border even when the list has no focus.
 - Interface for the other plugins (`docs/INTEGRATION.md`): an EasyMatrix preset will be able to prepare a title and put it on air with its TAKE.
+- **About** is the same in every YearNorth plugin: Y→N↑ mark and "by YearNorth", "Developed by Giordano Fiacchini", licence and tested OBS version, source link, Buy me a coffee, Plugin page and Close buttons. Copyright YearNorth.
 
 ## 0.1.1 — 28 novembre 2026 · Correzione / Fix
 

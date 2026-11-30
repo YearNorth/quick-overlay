@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 Giordano Fiacchini
+# Copyright (C) 2026 YearNorth
 """Build, verify and archive the release packages; never install into the user's OBS.
 
 Same method as EasyMatrix: builds the three Release folders, installs each into a temporary folder,

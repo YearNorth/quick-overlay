@@ -3,6 +3,7 @@
 #include "ui/overlay-dock.hpp"
 #include "controller/overlay-controller.hpp"
 #include "obs/overlay-renderer.hpp"
+#include "ui/about.hpp"
 #include "ui/look.hpp"
 #include "ui/rundown-dialog.hpp"
 #include "ui/template-editor.hpp"
@@ -10,7 +11,10 @@
 #include <obs-frontend-api.h>
 #include <obs-module.h>
 
+#include <memory>
+
 #include <QComboBox>
+#include <QDialog>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -178,7 +182,8 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	onAir->addWidget(step_);
 	onAir->addWidget(countdown_);
 	// From the left: information, the Scaletta, the editor.
-	auto *about = look::iconButton(look::icon::info, text("Dock.About.Tip"), QStringLiteral("i"));
+	auto *about = look::iconButton(look::icon::info, text("About.Button.Tip"), QStringLiteral("i"));
+	about->setObjectName("about");
 	auto *lists = look::iconButton(look::icon::lists, text("Dock.Lists.Tip"), QStringLiteral("L"));
 	auto *editor = look::iconButton(look::icon::editor, text("Dock.Editor.Tip"), QStringLiteral("E"));
 	auto *tools = new QHBoxLayout;
@@ -492,13 +497,11 @@ void OverlayDock::shutdown()
 
 void OverlayDock::showAbout()
 {
-	QMessageBox box(this);
-	box.setStyleSheet(look::styleSheet());
-	box.setWindowTitle(text("About.Title"));
-	box.setTextFormat(Qt::RichText);
-	box.setText(
-		text("About.Text").arg(QStringLiteral(QUICKOVERLAY_VERSION), QStringLiteral(QUICKOVERLAY_TESTED_OBS)));
-	box.exec();
+	std::unique_ptr<QDialog> dialog(about::createDialog(
+		this, {QStringLiteral("QuickOverlay"), QStringLiteral(QUICKOVERLAY_VERSION),
+		       QStringLiteral(QUICKOVERLAY_TESTED_OBS), QString::fromUtf8(obs_get_version_string()),
+		       QStringLiteral("https://github.com/YearNorth/quick-overlay"), look::styleSheet()}));
+	dialog->exec();
 }
 
 } // namespace quickoverlay

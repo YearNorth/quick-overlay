@@ -85,6 +85,7 @@ add_library(quick-overlay MODULE
   src/ui/template-editor.cpp src/ui/template-editor.hpp
   src/ui/rundown-dialog.cpp src/ui/rundown-dialog.hpp
   src/obs/overlay-renderer.cpp src/obs/overlay-renderer.hpp
+  src/ui/about.cpp src/ui/about.hpp
   src/ui/look.cpp src/ui/look.hpp
   src/ui/overlay-dock.cpp src/ui/overlay-dock.hpp)
 target_include_directories(quick-overlay PRIVATE src)
