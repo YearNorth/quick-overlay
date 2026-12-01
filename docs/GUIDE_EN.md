@@ -32,6 +32,8 @@ Restart OBS: the panel is in **Docks → QuickOverlay**. The **i** button shows 
 
 ## 4. The panel: going on air
 
+![The QuickOverlay panel: a title on air (red), the next one ready (orange) and the TAKE row with the auto out](images/quickoverlay-panel.png)
+
 The panel stays open for the whole show.
 - **Top left**: **Previous** and **Next** choose the next TAKE.
 - **Top centre**: the step on air and its time. «1/3 » 6.5 s» means step 1 of 3, the next one in 6.5 seconds; «6.5 s» alone is the time left before the exit.
@@ -49,6 +51,8 @@ The panel stays open for the whole show.
 ## 5. The Rundown: what and when
 
 The Rundown is a window that stays above OBS. It is a table with one row per title:
+
+![The Rundown: style, theme and text of every title](images/quickoverlay-rundown.png)
 
 - the **number**: drag it to reorder;
 - a **selection box**;
@@ -78,6 +82,8 @@ Imported rows go to the end of the rundown. A template field the list doesn't ha
 ## 7. The Editor: look and timing
 
 The Editor (layers icon) is not modal: keep it open next to the panel during the show, and TAKE, Continue, Clear and the hotkeys keep working.
+
+![The template Editor, with layers and preview](images/quickoverlay-editor.png)
 
 **Templates.** Choose, create (a copy of the chosen template or of a preset) or delete a template. For each template: name, number of steps, time of each step, layers. The preset templates are Lower third, Lower third (compact), Next up, Audience question, Banner, Full screen title and Corner logo.
 

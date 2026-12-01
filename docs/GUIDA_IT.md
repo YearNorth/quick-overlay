@@ -32,6 +32,8 @@ Riavvia OBS: in **Pannelli → QuickOverlay** trovi il pannello. Il pulsante **i
 
 ## 4. Il pannello: la messa in onda
 
+![Il pannello QuickOverlay: un titolo in onda (rosso), il prossimo pronto (arancione) e la riga del TAKE con l'uscita automatica](images/quickoverlay-panel.png)
+
 Il pannello resta aperto durante tutto lo spettacolo.
 - **In alto a sinistra** **Precedente** e **Prossimo** scelgono il prossimo TAKE.
 - **In alto al centro** il passo in onda e il suo tempo: «1/3 » 6,5 s» significa passo 1 di 3, il successivo tra 6,5 secondi; «6,5 s» da solo è il tempo che manca all'uscita.
@@ -49,6 +51,8 @@ Il pannello resta aperto durante tutto lo spettacolo.
 ## 5. La Scaletta: cosa e quando
 
 La Scaletta è una finestra che resta sopra OBS. È una tabella con una riga per titolo:
+
+![La Scaletta: stile, tema e testi di ogni titolo](images/quickoverlay-rundown.png)
 
 - il **numero**: si trascina per riordinare;
 - una **casella di selezione**;
@@ -78,6 +82,8 @@ Le righe importate vanno in fondo alla scaletta. Un campo del template che la li
 ## 7. L'Editor: aspetto e tempi
 
 L'Editor (icona dei livelli) non è modale: puoi tenerlo aperto accanto al pannello durante lo spettacolo, e TAKE, Continue, Clear e le hotkey continuano a funzionare.
+
+![L'Editor dei template, con i livelli e l'anteprima](images/quickoverlay-editor.png)
 
 **Template.** Scegli, crea (copia del template scelto o di uno pronto) o elimina un template. Per ogni template: nome, numero di passi, tempo di ogni passo, livelli. I template predefiniti sono Lower third, Lower third compatto, A seguire, Domanda dal pubblico, Banner, Titolo a schermo intero e Logo in angolo.
 
