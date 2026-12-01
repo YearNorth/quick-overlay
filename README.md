@@ -4,6 +4,8 @@
 
 Data-driven titles and overlays for live events, inside OBS Studio: lower thirds, speaker names, next-up cards, audience questions, banners and logos, driven by a rundown and put on air with **TAKE**.
 
+<img src="docs/images/quickoverlay-editor.png" alt="The QuickOverlay template Editor in OBS: layers on the left, live preview of a lower third on the right" width="800">
+
 - **Rundown**: one row per title, typed in or imported from CSV, Excel or a Google Sheets link. Corrections you make stay when the source is read again.
 - **Templates and themes**: templates made of text, colour and image layers with `{fields}`; themes give colours, fonts and logo, so changing the theme restyles every title. Seven preset templates and six preset themes.
 - **TAKE, Continue, Clear**: TAKE puts the selected title on air and moves to the next; titles can have several steps, each with its own time, and go out by themselves after the last one.

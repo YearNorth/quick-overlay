@@ -4,6 +4,8 @@
 
 Titoli e overlay guidati da dati per gli eventi live, dentro OBS Studio: sottopancia, nomi dei relatori, «a seguire», domande del pubblico, fasce e loghi, presi da una scaletta e mandati in onda con **TAKE**.
 
+<img src="docs/images/quickoverlay-editor.png" alt="L'Editor dei template di QuickOverlay in OBS: livelli a sinistra, anteprima dal vivo di un sottopancia a destra" width="800">
+
 - **Scaletta**: una riga per titolo, scritta a mano o importata da CSV, Excel o un link di Google Sheets. Le correzioni fatte restano quando la fonte viene riletta.
 - **Template e temi**: template fatti di livelli di testo, colore e immagine con i `{campi}`; il tema dà colori, font e logo, e cambiandolo cambiano tutti i titoli. Sette template e sei temi pronti.
 - **TAKE, Continue, Clear**: TAKE manda in onda il titolo selezionato e passa al successivo; un titolo può avere più passi, ognuno con il suo tempo, ed esce da solo dopo l'ultimo.
