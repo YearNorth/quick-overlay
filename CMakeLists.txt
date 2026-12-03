@@ -3,7 +3,7 @@
 # Same build as EasyMatrix and MultiMonitor: no Xcode, no plugin template. macOS arm64 links to the
 # OBS.app installed on this Mac; Windows x64/ARM64 is cross-compiled with clang-cl (cmake/*-clang-cl.cmake).
 cmake_minimum_required(VERSION 3.24)
-project(quick-overlay VERSION 1.0.0 LANGUAGES CXX)
+project(quick-overlay VERSION 1.0.1 LANGUAGES CXX)
 # The OBS release this plugin is built and verified against (same as EasyMatrix).
 set(QUICKOVERLAY_TESTED_OBS "33.0.1")
 
@@ -69,7 +69,8 @@ add_library(qo-model STATIC
   src/model/csv.cpp src/model/csv.hpp
   src/model/channel-state.cpp src/model/channel-state.hpp
   src/model/sources.cpp src/model/sources.hpp
-  src/model/integration.cpp src/model/integration.hpp)
+  src/model/integration.cpp src/model/integration.hpp
+  src/model/locale-text.cpp src/model/locale-text.hpp)
 target_include_directories(qo-model PUBLIC src)
 target_link_libraries(qo-model PUBLIC Qt6::Core PRIVATE Qt6::CorePrivate)
 
@@ -87,8 +88,13 @@ add_library(quick-overlay MODULE
   src/obs/overlay-renderer.cpp src/obs/overlay-renderer.hpp
   src/ui/about.cpp src/ui/about.hpp
   src/ui/look.cpp src/ui/look.hpp
-  src/ui/overlay-dock.cpp src/ui/overlay-dock.hpp)
+  src/ui/overlay-dock.cpp src/ui/overlay-dock.hpp
+  src/obs/locale.cpp)
 target_include_directories(quick-overlay PRIVATE src)
+# The words the user reads, built into the plugin (src/obs/locale.cpp): right whatever folder OBS
+# loads it from. data/locale is still installed beside it, as before.
+qt_add_resources(quick-overlay quick-overlay-locale PREFIX "/quick-overlay/locale"
+  BASE "${CMAKE_CURRENT_SOURCE_DIR}/data/locale" FILES ${QUICKOVERLAY_LOCALES})
 target_link_libraries(quick-overlay PRIVATE qo-model OBS::libobs OBS::obs-frontend-api Qt6::Core Qt6::Gui Qt6::Widgets)
 target_compile_definitions(quick-overlay PRIVATE QT_NO_KEYWORDS
   QUICKOVERLAY_VERSION="${PROJECT_VERSION}" QUICKOVERLAY_TESTED_OBS="${QUICKOVERLAY_TESTED_OBS}")
@@ -138,10 +144,11 @@ endforeach()
 option(QUICKOVERLAY_BUILD_TESTS "Build the tests" ON)
 if(QUICKOVERLAY_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   enable_testing()
-  foreach(_test model csv channel sources integration)
+  foreach(_test model csv channel sources integration locale-text)
     add_executable(qo-${_test}-tests tests/${_test}-tests.cpp)
     # QtGui for QColor: the model tests check the preset themes' contrast.
     target_link_libraries(qo-${_test}-tests PRIVATE qo-model Qt6::Gui Qt6::CorePrivate)
+    target_compile_definitions(qo-${_test}-tests PRIVATE QUICKOVERLAY_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME ${_test} COMMAND qo-${_test}-tests)
   endforeach()
   # Every text the code uses is in both locales.

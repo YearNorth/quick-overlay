@@ -137,7 +137,7 @@ The channel's actions are written in the OBS log with the `[quick-overlay]` pref
 
 Close OBS and delete `quick-overlay.plugin` (macOS) or the `quick-overlay` folder in `plugins` (Windows). The data stays in the scene collection and comes back if you install the plugin again.
 
-## 14. Limits of version 1.0.0
+## 14. Limits of version 1.0.1
 
 - One title channel.
 - QR codes are not available yet.

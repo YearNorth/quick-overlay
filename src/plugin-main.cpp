@@ -29,7 +29,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "ui/overlay-dock.hpp"
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("quick-overlay", "en-US")
+// The locale functions are in obs/locale.cpp: the words are built into the plugin.
 
 MODULE_EXPORT const char *obs_module_name(void)
 {

@@ -137,7 +137,7 @@ Le azioni del canale sono scritte nel log di OBS con il prefisso `[quick-overlay
 
 Chiudi OBS e cancella `quick-overlay.plugin` (macOS) o la cartella `quick-overlay` in `plugins` (Windows). I dati restano nella collezione di scene e tornano se reinstalli il plugin.
 
-## 14. Limiti della versione 1.0.0
+## 14. Limiti della versione 1.0.1
 
 - Un solo canale di titoli.
 - Il codice QR non è ancora disponibile.

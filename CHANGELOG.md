@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 — 3 dicembre 2026 · Correzione / Fix
+
+- **Testi giusti in ogni installazione**: le parole del pannello, in italiano e in inglese, sono dentro il plugin, come in EasyMatrix. Prima OBS le leggeva dalla cartella `data` del plugin e, quando non la trovava accanto alla DLL che aveva caricato, il pannello mostrava le chiavi («QuickOverlay.DockTitle», «Dock.Take») al posto dei testi. Con una lingua di OBS diversa dall'italiano e dall'inglese il pannello è in inglese, e ogni testo mancante in una lingua compare in inglese.
+
+---
+
+- **Right words in every install**: the panel's words, in Italian and English, are built into the plugin, as in EasyMatrix. Before, OBS read them from the plugin's `data` folder and, when it did not find it beside the DLL it had loaded, the panel showed the keys ("QuickOverlay.DockTitle", "Dock.Take") instead of the words. With an OBS language other than Italian and English the panel is in English, and any word missing in a language shows in English.
+
 ## 1.0.0 — 1 dicembre 2026 · Versione stabile / Stable release
 
 - **Transizione del TAKE** nel pannello, a sinistra del TAKE: «Follow Program» (quella del Program, scelta in OBS) oppure una delle transizioni di OBS, solo per QuickOverlay. Solo il tipo: la durata resta quella di OBS.
