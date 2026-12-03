@@ -127,6 +127,8 @@ Con **EasyMatrix** i titoli vanno solo sulle uscite la cui scena contiene la sor
 
 In **Impostazioni → Tasti di scelta rapida** trovi «QuickOverlay: TAKE», «Continue», «Clear», «elemento successivo» ed «elemento precedente». Si salvano con la collezione di scene.
 
+**Comandi da remoto (obs-websocket).** Bitfocus Companion, uno script o un pannello di controllo possono comandare QuickOverlay attraverso **obs-websocket**, che arriva con OBS (Strumenti → Impostazioni del server WebSocket): preparare un titolo, TAKE, Continue, Clear, elemento successivo, e leggere la scaletta e che cosa è pronto e in onda. Le richieste e l'evento sono in [INTEGRATION.md](INTEGRATION.md). **Chi ha la password di obs-websocket può mandare in onda i titoli**: custodisci la password e usa obs-websocket solo su una rete fidata. Con il server WebSocket spento non arriva niente dall'esterno.
+
 ## 12. Dove sono i dati
 
 Scaletta, template, temi e liste sono salvati **nella collezione di scene di OBS**, un secondo dopo l'ultima modifica. Per fare un backup esporta la collezione (Collezione di scene → Esporta). Le forme con angoli arrotondati sono immagini generate in `plugin_config/quick-overlay/shapes` nella cartella di configurazione di OBS: si possono cancellare, vengono ricreate. Le immagini dei livelli restano dove sono: se sposti la collezione su un altro computer, copia anche quei file.
@@ -137,11 +139,11 @@ Le azioni del canale sono scritte nel log di OBS con il prefisso `[quick-overlay
 
 Chiudi OBS e cancella `quick-overlay.plugin` (macOS) o la cartella `quick-overlay` in `plugins` (Windows). I dati restano nella collezione di scene e tornano se reinstalli il plugin.
 
-## 14. Limiti della versione 1.0.1
+## 14. Limiti della versione 1.1.0
 
 - Un solo canale di titoli.
 - Il codice QR non è ancora disponibile.
-- Nessun comando via obs-websocket: si usano pannello e hotkey.
+- Nessun controllo dal telefono proprio: si usano pannello, hotkey o un comando da remoto via obs-websocket (sezione 11).
 - I testi usano le fonti di testo di OBS: FreeType su macOS, GDI+ su Windows; lo stesso font può apparire leggermente diverso tra i due sistemi.
 - Excel solo in formato `.xlsx`; Google Sheets solo con un link condiviso o pubblicato.
 

@@ -11,6 +11,7 @@ Titoli e overlay guidati da dati per gli eventi live, dentro OBS Studio: sottopa
 - **TAKE, Continue, Clear**: TAKE manda in onda il titolo selezionato e passa al successivo; un titolo può avere più passi, ognuno con il suo tempo, ed esce da solo dopo l'ultimo.
 - **Sorgenti native di OBS**, senza browser source né applicazioni esterne: funziona anche offline. La transizione tra un titolo e l'altro è quella scelta in OBS, [FlyingLayers](https://github.com/YearNorth/flying-layers) compresa.
 - **Hotkey di OBS** per TAKE, Continue, Clear, prossimo e precedente.
+- **Comandi da remoto** via obs-websocket, che arriva con OBS: Bitfocus Companion o uno script possono preparare, mandare in onda, far proseguire, togliere e leggere la scaletta ([richieste ed evento](docs/INTEGRATION.md#remote-control-obs-websocket)). Chi ha la password di obs-websocket può mandare in onda i titoli.
 - Funziona da solo; con [EasyMatrix](https://github.com/YearNorth/easy-matrix) i titoli vanno solo sulle uscite la cui scena li contiene.
 
 Richiede OBS Studio 33.0.1 su macOS (Apple Silicon) o Windows (x64, oppure ARM64 con OBS ARM64 nativo).

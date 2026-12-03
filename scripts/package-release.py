@@ -130,7 +130,7 @@ def main():
             artifacts.append(destination)
         source = staging / f"{NAME}-{version}-source"
         source.mkdir()
-        for directory in ("src", "tests", "scripts", "cmake", "docs", "data"):
+        for directory in ("src", "lib", "tests", "scripts", "cmake", "docs", "data"):
             shutil.copytree(ROOT / directory, source / directory,
                             ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "*.pyc"))
         for filename in ("CMakeLists.txt", "README.md", "README.it.md", "LICENSE", "CHANGELOG.md",

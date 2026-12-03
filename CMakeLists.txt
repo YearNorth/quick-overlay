@@ -3,7 +3,7 @@
 # Same build as EasyMatrix and MultiMonitor: no Xcode, no plugin template. macOS arm64 links to the
 # OBS.app installed on this Mac; Windows x64/ARM64 is cross-compiled with clang-cl (cmake/*-clang-cl.cmake).
 cmake_minimum_required(VERSION 3.24)
-project(quick-overlay VERSION 1.0.1 LANGUAGES CXX)
+project(quick-overlay VERSION 1.1.0 LANGUAGES CXX)
 # The OBS release this plugin is built and verified against (same as EasyMatrix).
 set(QUICKOVERLAY_TESTED_OBS "33.0.1")
 
@@ -89,8 +89,9 @@ add_library(quick-overlay MODULE
   src/ui/about.cpp src/ui/about.hpp
   src/ui/look.cpp src/ui/look.hpp
   src/ui/overlay-dock.cpp src/ui/overlay-dock.hpp
-  src/obs/locale.cpp)
-target_include_directories(quick-overlay PRIVATE src)
+  src/obs/locale.cpp
+  src/obs/remote.cpp src/obs/remote.hpp lib/obs-websocket-api.h)
+target_include_directories(quick-overlay PRIVATE src lib)
 # The words the user reads, built into the plugin (src/obs/locale.cpp): right whatever folder OBS
 # loads it from. data/locale is still installed beside it, as before.
 qt_add_resources(quick-overlay quick-overlay-locale PREFIX "/quick-overlay/locale"

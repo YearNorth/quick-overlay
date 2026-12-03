@@ -2,7 +2,7 @@
 
 QuickOverlay offers a few calls to the other plugins of the YearNorth suite, EasyMatrix first: an EasyMatrix preset can prepare a title when it is recalled and put it on air with its TAKE, together with the outputs (plan, section 5.6). Without EasyMatrix nothing calls them and QuickOverlay works on its own.
 
-The calls go through OBS's own global proc handler and signal handler: no shared library and nothing to link. Any plugin, script or obs-websocket client running inside OBS can use them.
+The calls go through OBS's own global proc handler and signal handler: no shared library and nothing to link. Any plugin or script running inside OBS can use them; from outside OBS, a remote control uses obs-websocket (below).
 
 ## Version
 
@@ -48,3 +48,73 @@ if (proc_handler_call(ph, "quick_overlay_api", &cd) && calldata_int(&cd, "versio
 }
 calldata_free(&cd);
 ```
+
+## Remote control: obs-websocket
+
+From version 1.1.0 QuickOverlay answers remote controls (Bitfocus Companion, a script, a control panel) through **obs-websocket**, the one that comes with OBS (5.7.6 in OBS 33.0.1): requests of the vendor **`QuickOverlay`** and the event **`StateChanged`**. No new port and no other connection: obs-websocket's own, with its password. Without obs-websocket, or with its server off, QuickOverlay works as before.
+
+Every request does what the matching click in the panel does, through the same code. Editing the rundown, the templates and the themes is not offered.
+
+> **Security.** Whoever has the obs-websocket password can put titles on air and take them off. Keep the password, and use obs-websocket on a trusted network only.
+
+### Calling a request
+
+A client connected and identified to obs-websocket sends `CallVendorRequest` (request opcode 6):
+
+```json
+{"op":6,"d":{"requestType":"CallVendorRequest","requestId":"1",
+ "requestData":{"vendorName":"QuickOverlay","requestType":"Take","requestData":{"id":"<item id>"}}}}
+```
+
+and gets back (opcode 7) QuickOverlay's answer in `responseData.responseData`:
+
+```json
+{"op":7,"d":{"requestType":"CallVendorRequest","requestId":"1","requestStatus":{"result":true,"code":100},
+ "responseData":{"vendorName":"QuickOverlay","requestType":"Take","responseData":{"ok":true}}}}
+```
+
+A request QuickOverlay does not have, or QuickOverlay not loaded, is answered by obs-websocket itself with `requestStatus.result` false (code 600, resource not found).
+
+### Requests
+
+| Request | Data | Answer, besides `ok` |
+| --- | --- | --- |
+| `GetVersion` | — | `api` (1), `version` (QuickOverlay's, e.g. `1.1.0`) |
+| `GetState` | — | the state, the same as `quick_overlay_state` (above) |
+| `Prepare` | `id` | — The item becomes the ready one, as a click on it in the panel. |
+| `Take` | `id`, optional | — With `id`: that item goes on air, as `quick_overlay_take`; already on air: nothing to do, `ok` true. Without: the panel's TAKE, the item ready, or the title on air updated when it changed since it went on air. |
+| `Clear` | — | — The title on air goes out. Nothing on air: nothing to do, `ok` true. |
+| `Continue` | — | — The panel's Continue: the title on air goes to its next step; after the last one it goes out. |
+| `Next` | — | — The panel's Next: the selection, and so the ready item, moves to the next item of the rundown. At the last item: nothing to do, `ok` true. |
+
+`id` is the rundown item's stable id, from the state: it stays the same when the row is renamed, corrected or moved, and when a list is read again. There is no `Previous` in this first version: a client prepares the item it wants by id.
+
+### Answers and errors
+
+Every answer has `ok`. When it is false it also has `error`, one of these fixed codes:
+
+| `error` | When |
+| --- | --- |
+| `unknown-id` | No item of the rundown has that id. |
+| `invalid-data` | Data missing or wrong: `Prepare` without `id`, an empty `id`. |
+| `not-available` | Nothing to do that the panel would do: `Take` with nothing ready and nothing to update, `Continue` with nothing on air; or OBS is closing. |
+| `busy` | OBS's interface did not answer within 2 seconds (for example while it loads a scene collection). Nothing was done; the request can be sent again. |
+
+### Event
+
+`StateChanged`, with the whole state (as `GetState`, without `ok`), arrives as obs-websocket's `VendorEvent` with `vendorName` `QuickOverlay`. The client must subscribe to the **Vendors** events (`eventSubscriptions` includes `1 << 9`):
+
+```json
+{"op":5,"d":{"eventType":"VendorEvent","eventIntent":512,
+ "eventData":{"vendorName":"QuickOverlay","eventType":"StateChanged","eventData":{"api":1,"ready":"…","onAir":"…","items":[…]}}}}
+```
+
+It is sent at every change (selection, TAKE, Continue, Clear, auto out, an edited rundown), at most once every 100 ms: the changes of a burst arrive as one event with the last state. A change that leaves the state as it was sends nothing.
+
+### Threads
+
+obs-websocket runs each request on a thread of its own pool. QuickOverlay carries it to OBS's interface thread, where the panel lives, and waits for it, for 2 seconds at most (`busy` after that). At OBS's exit the requests are removed before the panel goes, and a request already on its way answers `not-available`: obs-websocket waits for its requests while OBS closes, so none may wait for the interface then.
+
+### Release check
+
+`node scripts/remote-test.mjs` (Node 22 or later) calls every request and checks the answers, the errors and the event against a real OBS. It asks for the obs-websocket password and works on the rundown of the scene collection open in OBS: it needs at least two items and puts titles on air, so run it on a test collection, never during a show. The title on air and the ready one are put back as they were at the end.

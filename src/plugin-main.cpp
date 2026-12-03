@@ -26,6 +26,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "obs/channel-source.hpp"
 #include "obs/integration.hpp"
 #include "obs/overlay-renderer.hpp"
+#include "obs/remote.hpp"
 #include "ui/overlay-dock.hpp"
 
 OBS_DECLARE_MODULE()
@@ -128,6 +129,9 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 	if (dock && transitions)
 		dock->refreshTransition();
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
+		// First: no remote request may reach the panel from now on, while obs-websocket is
+		// still loaded (it goes at module unload, maybe before this plugin).
+		quickoverlay::remote::shutdown(true);
 		quickoverlay::integration::uninstall();
 		if (dock)
 			dock->shutdown();
@@ -183,12 +187,21 @@ bool obs_module_load(void)
 	registered = true;
 	// For EasyMatrix's presets: titles prepared at a recall and put on air by its TAKE.
 	quickoverlay::integration::install(controller);
+	// For remote controls on obs-websocket (docs/INTEGRATION.md); registered at post load.
+	quickoverlay::remote::install(controller);
 	blog(LOG_INFO, "[quick-overlay] %s loaded (built for OBS %s)", QUICKOVERLAY_VERSION, QUICKOVERLAY_TESTED_OBS);
 	return true;
 }
 
+// obs-websocket's vendors are registered only here, once every module is loaded (its header says so).
+void obs_module_post_load(void)
+{
+	quickoverlay::remote::registerVendor();
+}
+
 void obs_module_unload(void)
 {
+	quickoverlay::remote::shutdown(false); // Normally done at EXIT, with obs-websocket still there.
 	if (registered) {
 		obs_frontend_remove_save_callback(on_save_load, nullptr);
 		obs_frontend_remove_event_callback(on_frontend_event, nullptr);

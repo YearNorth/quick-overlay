@@ -11,6 +11,7 @@ Data-driven titles and overlays for live events, inside OBS Studio: lower thirds
 - **TAKE, Continue, Clear**: TAKE puts the selected title on air and moves to the next; titles can have several steps, each with its own time, and go out by themselves after the last one.
 - **Native OBS sources**, no browser source and no external app: it works offline. The transition between titles is the one chosen in OBS, [FlyingLayers](https://github.com/YearNorth/flying-layers) included.
 - **OBS hotkeys** for TAKE, Continue, Clear, next and previous.
+- **Remote control** through obs-websocket, which comes with OBS: Bitfocus Companion or a script can prepare, TAKE, Continue, Clear and read the rundown ([requests and event](docs/INTEGRATION.md#remote-control-obs-websocket)). Whoever has the obs-websocket password can put titles on air.
 - Works on its own; with [EasyMatrix](https://github.com/YearNorth/easy-matrix) the titles go only to the outputs whose scene contains them.
 
 Requires OBS Studio 33.0.1 on macOS (Apple Silicon) or Windows (x64, or ARM64 with native ARM64 OBS).

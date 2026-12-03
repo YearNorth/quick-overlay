@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 — 3 dicembre 2026 · Comandi da remoto / Remote commands
+
+- **Comandi da remoto via obs-websocket** (quello di OBS, nessuna porta nuova): il vendor `QuickOverlay` offre `GetVersion`, `GetState`, `Prepare`, `Take`, `Clear`, `Continue` e `Next`, e l'evento `StateChanged` con lo stato completo, al massimo uno ogni 100 ms. Ogni richiesta fa quello che fa il clic nel pannello. Dettagli in `docs/INTEGRATION.md`. Chi ha la password di obs-websocket può mandare in onda i titoli.
+- Senza obs-websocket, o con il suo server spento, QuickOverlay funziona come prima.
+- Provato sul Mac; i pacchetti Windows non sono ancora provati su un PC con i comandi da remoto.
+
+---
+
+- **Remote commands through obs-websocket** (OBS's own, no new port): the vendor `QuickOverlay` offers `GetVersion`, `GetState`, `Prepare`, `Take`, `Clear`, `Continue` and `Next`, and the event `StateChanged` with the whole state, at most one every 100 ms. Every request does what the click in the panel does. Details in `docs/INTEGRATION.md`. Whoever has the obs-websocket password can put titles on air.
+- Without obs-websocket, or with its server off, QuickOverlay works as before.
+- Tried on the Mac; the Windows packages are not tried on a PC with the remote commands yet.
+
 ## 1.0.1 — 3 dicembre 2026 · Correzione / Fix
 
 - **Testi giusti in ogni installazione**: le parole del pannello, in italiano e in inglese, sono dentro il plugin, come in EasyMatrix. Prima OBS le leggeva dalla cartella `data` del plugin e, quando non la trovava accanto alla DLL che aveva caricato, il pannello mostrava le chiavi («QuickOverlay.DockTitle», «Dock.Take») al posto dei testi. Con una lingua di OBS diversa dall'italiano e dall'inglese il pannello è in inglese, e ogni testo mancante in una lingua compare in inglese.

@@ -127,6 +127,8 @@ With **EasyMatrix**, titles go only to the outputs whose scene contains the Quic
 
 In **Settings → Hotkeys** you find "QuickOverlay: TAKE", "Continue", "Clear", "next item" and "previous item". They are saved with the scene collection.
 
+**Remote control (obs-websocket).** Bitfocus Companion, a script or a control panel can drive QuickOverlay through **obs-websocket**, which comes with OBS (Tools → WebSocket Server Settings): prepare a title, TAKE, Continue, Clear, next item, and read the rundown and what is ready and on air. The requests and the event are in [INTEGRATION.md](INTEGRATION.md). **Whoever has the obs-websocket password can put titles on air**: keep the password, and use obs-websocket on a trusted network only. With the WebSocket server off nothing reaches QuickOverlay from outside.
+
 ## 12. Where your data is
 
 Rundown, templates, themes and lists are saved **in the OBS scene collection**, one second after the last change. To back them up, export the collection (Scene Collection → Export). Shapes with rounded corners are images generated in `plugin_config/quick-overlay/shapes` in the OBS configuration folder: they can be deleted and are made again. Layer images stay where they are: if you move the collection to another computer, copy those files too.
@@ -137,11 +139,11 @@ The channel's actions are written in the OBS log with the `[quick-overlay]` pref
 
 Close OBS and delete `quick-overlay.plugin` (macOS) or the `quick-overlay` folder in `plugins` (Windows). The data stays in the scene collection and comes back if you install the plugin again.
 
-## 14. Limits of version 1.0.1
+## 14. Limits of version 1.1.0
 
 - One title channel.
 - QR codes are not available yet.
-- No obs-websocket commands: use the panel and the hotkeys.
+- No phone control of its own: use the panel, the hotkeys or a remote control through obs-websocket (section 11).
 - Texts use the OBS text sources: FreeType on macOS, GDI+ on Windows; the same font can look slightly different on the two systems.
 - Excel only as `.xlsx`; Google Sheets only with a shared or published link.
 
