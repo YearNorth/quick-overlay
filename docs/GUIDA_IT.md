@@ -103,6 +103,8 @@ Ogni modifica vale subito per ciò che è in anteprima; ciò che è in onda camb
 
 Un tema ha quattro colori (principale, secondario, testo, sfondo), il font dei titoli e quello del testo, e un logo. Un livello che usa un colore o un font del tema cambia quando cambia il tema della riga. I temi predefiniti sono Scuro, Chiaro, Congresso, Aziendale, Elegante e Alto contrasto. Nella Scaletta il tema si sceglie per ogni riga, anche per molte righe insieme.
 
+Anche la sorgente QuickOverlay ha un tema, nelle sue proprietà (doppio clic): **Follow Rundown** (predefinito) mostra il tema di ogni riga; un tema scelto qui vale per questa sorgente, qualunque titolo vada in onda. Così lo stesso titolo, con un solo TAKE, può avere i colori del cliente nello streaming e quelli della sala sul LED wall. Le modifiche a quel tema valgono dal titolo successivo. Se il tema viene eliminato, la sorgente torna al tema di ogni riga.
+
 ## 9. Passi e uscita automatica
 
 Un titolo può avere più passi: per esempio il nome al passo 1, nome e ruolo al passo 2. Ogni livello dice in quali passi è visibile; Continue mostra o nasconde i livelli con una dissolvenza.
@@ -139,9 +141,10 @@ Le azioni del canale sono scritte nel log di OBS con il prefisso `[quick-overlay
 
 Chiudi OBS e cancella `quick-overlay.plugin` (macOS) o la cartella `quick-overlay` in `plugins` (Windows). I dati restano nella collezione di scene e tornano se reinstalli il plugin.
 
-## 14. Limiti della versione 1.1.0
+## 14. Limiti della versione 1.2.0
 
-- Un solo canale di titoli.
+- Un solo canale di titoli: le sorgenti con temi diversi mostrano gli stessi titoli.
+- Le modifiche a un tema scelto nelle proprietà di una sorgente valgono dal titolo successivo.
 - Il codice QR non è ancora disponibile.
 - Nessun controllo dal telefono proprio: si usano pannello, hotkey o un comando da remoto via obs-websocket (sezione 11).
 - I testi usano le fonti di testo di OBS: FreeType su macOS, GDI+ su Windows; lo stesso font può apparire leggermente diverso tra i due sistemi.

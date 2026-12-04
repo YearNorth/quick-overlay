@@ -15,7 +15,7 @@ class QTimer;
 namespace quickoverlay {
 
 class OverlayController;
-class OverlayRenderer;
+class OverlayHub;
 class RundownDialog;
 class TakeBar;
 class TemplateEditor;
@@ -35,8 +35,8 @@ public:
 	explicit OverlayDock(OverlayController *controller, QWidget *parent = nullptr);
 	// OBS is closing: the editor and its preview go at once, before libobs.
 	void shutdown();
-	// The channel's renderer: the transition bar follows it.
-	void setRenderer(OverlayRenderer *renderer);
+	// The channels on air: the transition bar follows the Rundown's.
+	void setRenderer(OverlayHub *renderer);
 	// OBS's transitions or its chosen one changed: the transition list follows.
 	void refreshTransition();
 
@@ -65,7 +65,7 @@ private:
 	QComboBox *transition_ = nullptr; // Follow Program, or one of OBS's transitions.
 	TakeBar *progress_ = nullptr;
 	QTimer *progressTimer_ = nullptr;
-	QPointer<OverlayRenderer> renderer_;
+	QPointer<OverlayHub> renderer_;
 	QByteArray shownRundown_; // What the list shows, to rebuild it only when the rundown changes.
 };
 

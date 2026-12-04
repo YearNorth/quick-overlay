@@ -25,7 +25,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "controller/overlay-controller.hpp"
 #include "obs/channel-source.hpp"
 #include "obs/integration.hpp"
-#include "obs/overlay-renderer.hpp"
+#include "obs/overlay-hub.hpp"
 #include "obs/remote.hpp"
 #include "ui/overlay-dock.hpp"
 
@@ -48,7 +48,7 @@ using quickoverlay::OverlayController;
 
 constexpr const char *kDockId = "yearnorth-quickoverlay-dock";
 QPointer<OverlayController> controller;
-QPointer<quickoverlay::OverlayRenderer> renderer;
+QPointer<quickoverlay::OverlayHub> renderer;
 QPointer<quickoverlay::OverlayDock> dock;
 bool registered = false;
 // Key of the project in the scene collection: templates and rundown belong to the show.
@@ -165,11 +165,11 @@ bool obs_module_load(void)
 			     QString::fromUtf8(obs_module_text((QByteArray("Template.") + label).constData())));
 	quickoverlay::setPresetTemplateTexts(texts);
 	controller = new OverlayController;
-	renderer = new quickoverlay::OverlayRenderer(controller, controller);
+	renderer = new quickoverlay::OverlayHub(controller, controller);
 	QObject::connect(controller, &OverlayController::channelActions, renderer,
-			 &quickoverlay::OverlayRenderer::apply);
+			 &quickoverlay::OverlayHub::apply);
 	QObject::connect(controller, &OverlayController::transitionChosen, renderer,
-			 &quickoverlay::OverlayRenderer::followTransition);
+			 &quickoverlay::OverlayHub::followTransition);
 	dock = new quickoverlay::OverlayDock(controller);
 	dock->setRenderer(renderer);
 	if (!obs_frontend_add_dock_by_id(kDockId, obs_module_text("QuickOverlay.DockTitle"), dock)) {

@@ -3,7 +3,7 @@
 # Same build as EasyMatrix and MultiMonitor: no Xcode, no plugin template. macOS arm64 links to the
 # OBS.app installed on this Mac; Windows x64/ARM64 is cross-compiled with clang-cl (cmake/*-clang-cl.cmake).
 cmake_minimum_required(VERSION 3.24)
-project(quick-overlay VERSION 1.1.0 LANGUAGES CXX)
+project(quick-overlay VERSION 1.2.0 LANGUAGES CXX)
 # The OBS release this plugin is built and verified against (same as EasyMatrix).
 set(QUICKOVERLAY_TESTED_OBS "33.0.1")
 
@@ -85,6 +85,7 @@ add_library(quick-overlay MODULE
   src/ui/template-preview.cpp src/ui/template-preview.hpp
   src/ui/template-editor.cpp src/ui/template-editor.hpp
   src/ui/rundown-dialog.cpp src/ui/rundown-dialog.hpp
+  src/obs/overlay-hub.cpp src/obs/overlay-hub.hpp
   src/obs/overlay-renderer.cpp src/obs/overlay-renderer.hpp
   src/ui/about.cpp src/ui/about.hpp
   src/ui/look.cpp src/ui/look.hpp

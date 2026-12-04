@@ -13,6 +13,9 @@
 // choice changes too. A Fade when it cannot be copied. With FlyingLayers the layers that two titles
 // share fly from one to the other, and the shared ones (bands, logos) stay still. The duration is
 // OBS's, read at every TAKE.
+//
+// Since 1.2.0 there is one channel per theme some source asks for (overlay-hub.hpp): `themeKey` is
+// that theme, or empty for the Rundown's channel, where each row shows its own theme.
 #pragma once
 
 #include "model/channel-state.hpp"
@@ -33,10 +36,14 @@ class OverlayRenderer : public QObject {
 	Q_OBJECT
 
 public:
-	explicit OverlayRenderer(OverlayController *controller, QObject *parent = nullptr);
+	OverlayRenderer(OverlayController *controller, const QString &themeKey, QObject *parent = nullptr);
 	~OverlayRenderer() override;
 
 	void apply(const Actions &actions);
+	// A channel made while titles are cued or on air: the title on air shown at once, at its step,
+	// without a transition, and the next one prepared. From the controller's state.
+	void catchUp();
+	const QString &themeKey() const { return themeKey_; }
 	// A new scene collection: back to nothing on screen, the transition kept.
 	void reset();
 	// OBS is closing: every scene, source and the transition released, before libobs goes.
@@ -76,6 +83,7 @@ private:
 	void clearSlot(SlotScene &slot);
 
 	QPointer<OverlayController> controller_;
+	QString themeKey_; // Empty: the Rundown's channel.
 	obs_scene_t *empty_ = nullptr;
 	SlotScene a_;
 	SlotScene b_;

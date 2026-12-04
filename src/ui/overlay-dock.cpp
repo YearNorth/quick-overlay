@@ -2,7 +2,7 @@
 // Copyright (C) 2026 YearNorth
 #include "ui/overlay-dock.hpp"
 #include "controller/overlay-controller.hpp"
-#include "obs/overlay-renderer.hpp"
+#include "obs/overlay-hub.hpp"
 #include "ui/about.hpp"
 #include "ui/look.hpp"
 #include "ui/rundown-dialog.hpp"
@@ -301,11 +301,11 @@ OverlayDock::OverlayDock(OverlayController *controller, QWidget *parent) : QWidg
 	refreshTransition();
 }
 
-void OverlayDock::setRenderer(OverlayRenderer *renderer)
+void OverlayDock::setRenderer(OverlayHub *renderer)
 {
 	renderer_ = renderer;
 	if (renderer)
-		connect(renderer, &OverlayRenderer::transitionStarted, progressTimer_, [this] { progressTimer_->start(); });
+		connect(renderer, &OverlayHub::transitionStarted, progressTimer_, [this] { progressTimer_->start(); });
 }
 
 void OverlayDock::refreshTransition()

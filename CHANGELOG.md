@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — 4 dicembre 2026 · Tema nella sorgente / Theme in the source
+
+- **Tema nelle proprietà della sorgente**: «Follow Rundown» (predefinito, come prima) oppure uno dei temi. Una sorgente con un tema mostra ogni titolo in quel tema: lo stesso titolo, con un solo TAKE, può avere i colori del cliente nello streaming e quelli della sala sul LED wall. Ogni tema scelto da una sorgente ha un suo canale, mosso dallo stesso TAKE, Continue e Clear; se il tema viene eliminato la sorgente torna al tema di ogni riga. Le modifiche a quel tema valgono dal titolo successivo.
+- Provato in OBS sul Mac; i pacchetti Windows hanno solo la verifica statica, non sono ancora provati su un PC.
+
+---
+
+- **Theme in the source's properties**: "Follow Rundown" (default, as before) or one of the themes. A source with a theme shows every title in that theme: the same title, with one TAKE, can have the client's colours in the stream and the venue's on the LED wall. Each theme chosen by a source has a channel of its own, moved by the same TAKE, Continue and Clear; if the theme is deleted the source goes back to each row's theme. Edits to that theme apply from the next title.
+- Tried in OBS on the Mac; the Windows packages have only the static check, they are not tried on a PC yet.
+
 ## 1.1.0 — 3 dicembre 2026 · Comandi da remoto / Remote commands
 
 - **Comandi da remoto via obs-websocket** (quello di OBS, nessuna porta nuova): il vendor `QuickOverlay` offre `GetVersion`, `GetState`, `Prepare`, `Take`, `Clear`, `Continue` e `Next`, e l'evento `StateChanged` con lo stato completo, al massimo uno ogni 100 ms. Ogni richiesta fa quello che fa il clic nel pannello. Dettagli in `docs/INTEGRATION.md`. Chi ha la password di obs-websocket può mandare in onda i titoli.

@@ -15,9 +15,10 @@ namespace {
 constexpr const char *transitionName = "QuickOverlay transition";
 } // namespace
 
-OverlayRenderer::OverlayRenderer(OverlayController *controller, QObject *parent)
+OverlayRenderer::OverlayRenderer(OverlayController *controller, const QString &themeKey, QObject *parent)
 	: QObject(parent),
-	  controller_(controller)
+	  controller_(controller),
+	  themeKey_(themeKey)
 {
 	// As EasyMatrix: a private transition never ends by itself (libobs waits for its audio, which
 	// only OBS's mixer moves on), so its end is read from its time.
@@ -45,7 +46,7 @@ bool OverlayRenderer::ensure()
 		obs_transition_set_size(transition_, video.base_width, video.base_height);
 	destination_ = obs_scene_get_source(empty_);
 	obs_transition_set(transition_, destination_);
-	channelsource::setTransition(transition_);
+	channelsource::setTransition(themeKey_, transition_);
 	return true;
 }
 
@@ -84,15 +85,17 @@ obs_source_t *OverlayRenderer::makeTransition()
 			auto *signals = obs_source_get_signal_handler(user);
 			signal_handler_connect(signals, "update", originUpdated, this);
 			signal_handler_connect(signals, "rename", originRenamed, this);
-			blog(LOG_INFO, "[quick-overlay] channel transition: %s: %s (%s)",
-			     controller_ && !controller_->transition().isEmpty() ? "own" : "OBS",
-			     obs_source_get_name(user), obs_source_get_id(user));
+			if (themeKey_.isEmpty())
+				blog(LOG_INFO, "[quick-overlay] channel transition: %s: %s (%s)",
+				     controller_ && !controller_->transition().isEmpty() ? "own" : "OBS",
+				     obs_source_get_name(user), obs_source_get_id(user));
 		}
 		obs_source_release(user);
 	}
 	if (!t && obs_source_get_display_name("fade_transition")) {
 		t = obs_source_create_private("fade_transition", transitionName, nullptr);
-		blog(LOG_INFO, "[quick-overlay] channel transition: Fade");
+		if (themeKey_.isEmpty())
+			blog(LOG_INFO, "[quick-overlay] channel transition: Fade");
 	}
 	if (t && obs_source_get_type(t) != OBS_SOURCE_TYPE_TRANSITION) {
 		obs_source_release(t);
@@ -180,7 +183,7 @@ void OverlayRenderer::followTransition()
 	obs_transition_set(t, destination_);
 	obs_source_t *old = transition_;
 	transition_ = t;
-	channelsource::setTransition(transition_);
+	channelsource::setTransition(themeKey_, transition_);
 	obs_transition_clear(old);
 	obs_source_release(old);
 }
@@ -232,6 +235,20 @@ void OverlayRenderer::apply(const Actions &actions)
 			break;
 		}
 	}
+}
+
+void OverlayRenderer::catchUp()
+{
+	if (!controller_ || !ensure())
+		return;
+	const ChannelState &channel = controller_->channel();
+	if (channel.isOnAir()) {
+		prepare(channel.onAirSlot(), channel.onAirItem(), channel.step());
+		destination_ = obs_scene_get_source(slotScene(channel.onAirSlot()).scene);
+		obs_transition_set(transition_, destination_);
+	}
+	if (channel.hasReady())
+		prepare(channel.readySlot(), channel.readyItem());
 }
 
 void OverlayRenderer::transitionTo(obs_source_t *destination)
@@ -287,8 +304,10 @@ void OverlayRenderer::prepare(Slot slot, const QString &itemId, int step)
 	auto &target = slotScene(slot);
 	clearSlot(target);
 	if (tpl) {
+		// The source's theme while it exists; otherwise the row's (Follow Rundown).
+		const Theme *chosen = themeKey_.isEmpty() ? nullptr : project.theme(themeKey_);
 		target.built = layers::build(target.scene, project, *tpl, project.valuesFor(*item), step,
-					     project.themeFor(*item), shared_, true);
+					     chosen ? chosen : project.themeFor(*item), shared_, true);
 		target.itemId = itemId;
 		target.templateId = tpl->id;
 	}
@@ -314,7 +333,7 @@ void OverlayRenderer::shutdown()
 {
 	settle_.stop();
 	pending_.clear();
-	channelsource::setTransition(nullptr);
+	channelsource::setTransition(themeKey_, nullptr);
 	unwatchOrigin();
 	swapPending_ = false;
 	if (transition_) {

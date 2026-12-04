@@ -1,6 +1,6 @@
 # QuickOverlay · compatibilità / compatibility
 
-Versione / version 1.1.0 · 4 dicembre 2026
+Versione / version 1.2.0 · 4 dicembre 2026
 
 OBS di riferimento / reference OBS: **33.0.1**.
 
@@ -10,9 +10,9 @@ Livelli di prova / test levels: **provato su hardware** (macchina vera, prodotto
 
 | Sistema / System | Pacchetto / Package | Prova / Tested | Note / Notes |
 | --- | --- | --- | --- |
-| macOS 13+ Apple Silicon, OBS 33.0.1 arm64 | `QuickOverlay-1.1.0-macOS-arm64.zip` | **provato su hardware** / **tried on hardware** | Provato in OBS sul Mac di sviluppo; test del modello superati. / Tried in OBS on the development Mac; model tests pass. |
-| Windows 10/11 x64, OBS 33.0.1 x64 | `QuickOverlay-1.1.0-Windows-x64.zip` | **provato su hardware** / **tried on hardware** | Provato dall'autore su un PC Windows x64 con OBS 33.0.1, nessun problema (dicembre 2026). / Tried by the author on a Windows x64 PC with OBS 33.0.1, no problems (December 2026). DLL verificata con `check-windows-dll.sh`. / DLL checked with `check-windows-dll.sh`. |
-| Windows ARM, OBS 33.0.1 ARM64 nativo / native | `QuickOverlay-1.1.0-Windows-arm64.zip` | **verifica statica** / **static check** | `check-windows-dll.sh`: architettura, entry point, versione, funzioni importate presenti nelle DLL di OBS 33.0.1. / architecture, entry point, version, imported functions present in OBS 33.0.1's DLLs. |
+| macOS 13+ Apple Silicon, OBS 33.0.1 arm64 | `QuickOverlay-1.2.0-macOS-arm64.zip` | **provato su hardware** / **tried on hardware** | Provato in OBS sul Mac di sviluppo; test del modello superati. / Tried in OBS on the development Mac; model tests pass. |
+| Windows 10/11 x64, OBS 33.0.1 x64 | `QuickOverlay-1.2.0-Windows-x64.zip` | **verifica statica** / **static check** | La 1.2.0 non è ancora provata su un PC; le versioni precedenti sono state provate dall'autore su un PC Windows x64 con OBS 33.0.1, nessun problema (dicembre 2026). / 1.2.0 is not tried on a PC yet; earlier versions were tried by the author on a Windows x64 PC with OBS 33.0.1, no problems (December 2026). DLL verificata con `check-windows-dll.sh`. / DLL checked with `check-windows-dll.sh`. |
+| Windows ARM, OBS 33.0.1 ARM64 nativo / native | `QuickOverlay-1.2.0-Windows-arm64.zip` | **verifica statica** / **static check** | `check-windows-dll.sh`: architettura, entry point, versione, funzioni importate presenti nelle DLL di OBS 33.0.1. / architecture, entry point, version, imported functions present in OBS 33.0.1's DLLs. |
 | Mac Intel, Linux | — | — | Nessun pacchetto. / No package. |
 
 ## Funzioni provate a parte / Features tried separately
@@ -20,6 +20,7 @@ Livelli di prova / test levels: **provato su hardware** (macchina vera, prodotto
 | Funzione / Feature | macOS | Windows x64 | Windows ARM64 |
 | --- | --- | --- | --- |
 | Comandi da remoto / Remote commands (obs-websocket 5.7.6) | **provato su hardware** / **tried on hardware**: `scripts/remote-test.mjs`, 34 controlli / 34 checks | **non provato** / **not tried** | **non provato** / **not tried** |
+| Tema nelle proprietà della sorgente / Theme in the source's properties | **provato su hardware** / **tried on hardware**: 4 dicembre 2026 / 4 December 2026 | **non provato** / **not tried** | **non provato** / **not tried** |
 
 ## Limiti / Limits
 

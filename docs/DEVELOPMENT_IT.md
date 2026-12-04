@@ -92,7 +92,7 @@ scripts/check-windows-dll.sh build-release-win-arm64/quick-overlay.dll arm64
 - `src/plugin-main.cpp`: caricamento del modulo, dock, hotkey, salvataggio nella collezione, eventi di OBS
 - `src/model/`: temi (anche i predefiniti), template, liste, scaletta e canali con il loro JSON; lettura e scrittura CSV; lettura di Excel e dei link (`sources.cpp`); regole del canale (preparazione, TAKE, Continue, Clear, uscita automatica). Solo QtCore, testati
 - `src/controller/`: il controller sul thread Qt, che esegue i comandi da pannello e hotkey
-- `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`), il motore del canale (scene A/B, transizione) e l'interfaccia per gli altri plugin (`integration.cpp`, descritta in `docs/INTEGRATION.md`)
+- `src/obs/`: la sorgente QuickOverlay, i livelli di un template in una scena privata (`layer-scene.cpp`), il motore del canale (scene A/B, transizione; `overlay-renderer.cpp`), i canali per tema (`overlay-hub.cpp`: dalla 1.2.0 uno per ogni tema scelto nelle proprietà di una sorgente QuickOverlay, oltre a quello «Follow Rundown», tutti mossi dalle stesse azioni) e l'interfaccia per gli altri plugin (`integration.cpp`, descritta in `docs/INTEGRATION.md`)
 - `src/net/`: scaricamento HTTPS con la libreria di sistema
 - `src/surface/`: superficie `obs_display` (da MultiMonitor)
 - `src/ui/`: stile e icone (da EasyMatrix), il pannello, la Scaletta, l'editor e la sua anteprima

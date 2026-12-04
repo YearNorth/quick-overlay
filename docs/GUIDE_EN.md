@@ -103,6 +103,8 @@ Every change applies at once to what is in preview; what is on air changes at th
 
 A theme has four colours (primary, secondary, text, background), a font for titles and one for body text, and a logo. A layer using a theme colour or font changes when the row's theme changes. The preset themes are Dark, Light, Congress, Corporate, Elegant and High contrast. In the Rundown the theme is chosen for each row, many rows at once too.
 
+The QuickOverlay source has a theme too, in its properties (double click): **Follow Rundown** (default) shows each row's theme; a theme chosen here is for this source, whatever title goes on air. So the same title, with one TAKE, can have the client's colours in the stream and the venue's on the LED wall. Edits to that theme apply from the next title. If the theme is deleted, the source goes back to each row's theme.
+
 ## 9. Steps and auto out
 
 A title can have several steps: for example the name at step 1, name and role at step 2. Each layer says in which steps it is visible; Continue shows or hides layers with a fade.
@@ -139,9 +141,10 @@ The channel's actions are written in the OBS log with the `[quick-overlay]` pref
 
 Close OBS and delete `quick-overlay.plugin` (macOS) or the `quick-overlay` folder in `plugins` (Windows). The data stays in the scene collection and comes back if you install the plugin again.
 
-## 14. Limits of version 1.1.0
+## 14. Limits of version 1.2.0
 
-- One title channel.
+- One title channel: sources with different themes show the same titles.
+- Edits to a theme chosen in a source's properties apply from the next title.
 - QR codes are not available yet.
 - No phone control of its own: use the panel, the hotkeys or a remote control through obs-websocket (section 11).
 - Texts use the OBS text sources: FreeType on macOS, GDI+ on Windows; the same font can look slightly different on the two systems.
