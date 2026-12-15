@@ -393,7 +393,7 @@ void OverlayDock::refresh()
 				   project.rundown[controller_->selected()].id == channel.onAirItem();
 	// Greyed when there is no transition to make: nothing ready, and the title on air unchanged.
 	const bool updating = selectedOnAir && !channel.hasReady();
-	take_->setEnabled(channel.hasReady() || (updating && controller_->canUpdate()));
+	take_->setEnabled(controller_->canTake());
 	take_->setToolTip(updating ? text(controller_->canUpdate() ? "Dock.Update.Tip" : "Dock.Update.None")
 				   : takeTip_);
 	continue_->setEnabled(channel.isOnAir());

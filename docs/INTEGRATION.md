@@ -17,8 +17,10 @@ All of them run on OBS's UI thread. A caller on another thread waits for the ans
 | `void quick_overlay_api(out int version)` | The interface version. |
 | `void quick_overlay_state(out string json)` | The rundown, what is ready and what is on air (below). |
 | `void quick_overlay_prepare(in string id, out bool ok)` | Makes the item ready for TAKE, as a click in the panel: an orange dot. What is on air does not change. `ok` is false when the id is not in the rundown. |
-| `void quick_overlay_take(in string id, out bool ok)` | Puts the item on air with QuickOverlay's transition and OBS's duration, even if the operator selected another one since; then the selection moves to the next item, as with the panel's TAKE. On air already: nothing happens, `ok` true. Empty `id`: the panel's TAKE, what is ready. |
+| `void quick_overlay_take(in string id, out bool ok)` | Puts the item on air with QuickOverlay's transition and OBS's duration, even if the operator selected another one since; then the selection moves to the next item, as with the panel's TAKE. On air already: nothing happens, `ok` true. Empty `id`: the panel's TAKE, what is ready, or the title on air updated when it changed since it went on air; `ok` false when there is nothing to do. |
 | `void quick_overlay_clear()` | Takes the title on air out, as Clear. |
+
+The calls can come from any thread. One from a thread other than OBS's UI thread waits for it at most 2 seconds: if it is busy, or OBS is closing, the call does nothing and answers `ok` false (`json` empty), instead of freezing OBS.
 
 Items are named by their **stable id**: it stays the same when the operator renames, corrects or reorders the row, and when a list is read again. A preset keeps the id, not a copy of the title.
 

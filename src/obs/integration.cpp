@@ -7,28 +7,75 @@
 #include <obs.h>
 
 #include <QMetaObject>
-#include <QPointer>
 #include <QThread>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
 
 namespace quickoverlay::integration {
 
 namespace {
 
-QPointer<OverlayController> target;
+// Longest wait for OBS's UI thread, as the remote commands' (obs/remote.cpp): a caller on a thread
+// the UI thread is waiting for (rendering, OBS closing) gets "not done" instead of freezing OBS.
+constexpr int kWaitMs = 2000;
+
+std::atomic<OverlayController *> target{nullptr};
 QByteArray lastState; // The last state announced, so the signal goes only when it changed.
 bool registered = false;
 
-// The show runs on the Qt thread; a call may come from any thread, and waits for its answer.
-template<class F> void onShowThread(F &&f)
+// What a call answers. Shared with the UI thread, so work that comes after the wait has ended
+// finds it still alive, sees it abandoned and does nothing: a call that answered false did nothing.
+struct Answer {
+	std::mutex mutex;
+	std::condition_variable done;
+	bool finished = false;
+	bool abandoned = false; // The caller stopped waiting: the work is not done any more.
+	bool ok = false;
+	QByteArray json;
+};
+
+// Runs work on the show's (Qt's) thread and waits for it, never longer than kWaitMs. A call may
+// come from any thread. Null when it did not run: QuickOverlay gone, or the UI thread busy.
+std::shared_ptr<Answer> onShowThread(std::function<void(OverlayController *, Answer &)> work)
 {
 	OverlayController *controller = target;
 	if (!controller)
-		return;
-	if (QThread::currentThread() == controller->thread())
-		f(controller);
-	else
-		QMetaObject::invokeMethod(
-			controller, [controller, &f] { f(controller); }, Qt::BlockingQueuedConnection);
+		return nullptr;
+	auto answer = std::make_shared<Answer>();
+	if (QThread::currentThread() == controller->thread()) {
+		work(controller, *answer);
+		return answer;
+	}
+	const bool posted = QMetaObject::invokeMethod(
+		controller,
+		[answer, work] {
+			std::lock_guard<std::mutex> lock(answer->mutex);
+			OverlayController *c = target;
+			if (answer->abandoned || !c)
+				return;
+			work(c, *answer);
+			answer->finished = true;
+			answer->done.notify_all();
+		},
+		Qt::QueuedConnection);
+	if (!posted)
+		return nullptr;
+	std::unique_lock<std::mutex> lock(answer->mutex);
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(kWaitMs);
+	// In short steps, so QuickOverlay going (uninstall) ends the wait at once.
+	while (!answer->finished && target && std::chrono::steady_clock::now() < deadline)
+		answer->done.wait_for(lock, std::chrono::milliseconds(50));
+	if (!answer->finished) {
+		answer->abandoned = true;
+		blog(LOG_WARNING, "[quick-overlay] integration call not answered: OBS's UI thread busy or closing");
+		return nullptr;
+	}
+	return answer;
 }
 
 QByteArray stateOf(const OverlayController *c)
@@ -43,44 +90,44 @@ void apiCall(void *, calldata_t *call)
 
 void stateCall(void *, calldata_t *call)
 {
-	QByteArray json;
-	onShowThread([&json](OverlayController *c) { json = stateOf(c); });
-	calldata_set_string(call, "json", json.constData());
+	const auto answer = onShowThread([](OverlayController *c, Answer &a) { a.json = stateOf(c); });
+	calldata_set_string(call, "json", answer ? answer->json.constData() : "");
 }
 
 void prepareCall(void *, calldata_t *call)
 {
 	const QString id = QString::fromUtf8(calldata_string(call, "id"));
-	bool ok = false;
-	onShowThread([&](OverlayController *c) { ok = c->prepareItem(id); });
-	calldata_set_bool(call, "ok", ok);
+	const auto answer = onShowThread([id](OverlayController *c, Answer &a) { a.ok = c->prepareItem(id); });
+	calldata_set_bool(call, "ok", answer && answer->ok);
 }
 
 void takeCall(void *, calldata_t *call)
 {
 	const QString id = QString::fromUtf8(calldata_string(call, "id"));
-	bool ok = false;
-	onShowThread([&](OverlayController *c) {
+	const auto answer = onShowThread([id](OverlayController *c, Answer &a) {
 		if (!id.isEmpty()) {
-			ok = c->takeItem(id);
+			a.ok = c->takeItem(id);
 			return;
 		}
-		ok = c->channel().hasReady();
-		c->take(); // As the panel's TAKE: what is ready.
+		// As the panel's TAKE and the remote one: what is ready, or the title on air updated.
+		a.ok = c->canTake();
+		if (a.ok)
+			c->take();
 	});
-	calldata_set_bool(call, "ok", ok);
+	calldata_set_bool(call, "ok", answer && answer->ok);
 }
 
 void clearCall(void *, calldata_t *)
 {
-	onShowThread([](OverlayController *c) { c->clear(); });
+	onShowThread([](OverlayController *c, Answer &) { c->clear(); });
 }
 
 void announce()
 {
-	if (!target)
+	const OverlayController *controller = target;
+	if (!controller)
 		return;
-	const QByteArray state = stateOf(target);
+	const QByteArray state = stateOf(controller);
 	if (state == lastState)
 		return;
 	lastState = state;

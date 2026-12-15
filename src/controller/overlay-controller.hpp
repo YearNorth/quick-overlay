@@ -32,6 +32,11 @@ public:
 
 	const Project &project() const { return project_; }
 	void loadProject(const Project &project);
+	// The outgoing collection is saved and going (CLEANUP): back to the defaults, without saving.
+	// OBS does not call the load for a new collection but saves it at once, and it would get the
+	// outgoing rundown. A collection with data of its own loads them right after. The channel's
+	// transition is not touched here: the collection's transitions are going too.
+	void forgetProject();
 
 	const ChannelState &channel() const { return channel_; }
 	qint64 now() const { return clock_.elapsed(); }
@@ -48,6 +53,13 @@ public:
 	// TAKE on the title on air can update it: its look, theme, data or steps changed since it went
 	// on air. Otherwise there is no transition to make, and TAKE is greyed.
 	bool canUpdate() const;
+	// The panel's TAKE has something to do: a title ready, or the title on air selected and
+	// changed since it went on air. The panel's TAKE is enabled by it, and the remote and
+	// EasyMatrix TAKE without an id answer by it.
+	bool canTake() const;
+	// The rundown item on air: the rundown's, or, once removed from the rundown, as it was when
+	// it went on air (it stays on air). Null when nothing is on air.
+	const RundownItem *onAirItemData() const;
 	void continueStep();
 	void clear();
 
@@ -155,6 +167,7 @@ private:
 	QTimer saveLater_;
 	int reading_ = 0;           // Links being downloaded.
 	QByteArray onAirSignature_; // How the title on air looked when it went on air.
+	RundownItem onAirCopy_;     // The item on air, as it was when it went on air.
 	std::vector<std::thread> workers_;
 };
 

@@ -76,6 +76,20 @@ void OverlayController::loadProject(const Project &project)
 	Q_EMIT stateChanged();
 }
 
+void OverlayController::forgetProject()
+{
+	saveLater_.stop(); // An edit still to save belongs to the outgoing collection, saved already.
+	project_ = Project::defaults();
+	onAirCopy_ = {};
+	onAirSignature_.clear();
+	channel_.reset();
+	tick_.stop();
+	selected_ = project_.rundown.isEmpty() ? -1 : 0;
+	syncCue();
+	Q_EMIT projectEdited();
+	Q_EMIT stateChanged();
+}
+
 // ---- The operator's commands -------------------------------------------------------------------
 
 QString OverlayController::selectedId() const
@@ -165,6 +179,7 @@ void OverlayController::take()
 		if (!canUpdate())
 			return; // Nothing changed: no transition to make.
 		const auto &item = project_.rundown[selected_];
+		onAirCopy_ = item;
 		apply(channel_.refresh(cueFor(item), now()), "update");
 		onAirSignature_ = project_.renderSignature(item);
 		Q_EMIT stateChanged();
@@ -174,8 +189,10 @@ void OverlayController::take()
 	const Actions actions = channel_.take(now());
 	if (actions.isEmpty())
 		return;
-	if (const auto *item = project_.item(readyId))
+	if (const auto *item = project_.item(readyId)) {
 		onAirSignature_ = project_.renderSignature(*item);
+		onAirCopy_ = *item;
+	}
 	apply(actions, "take");
 	// On to the next item, ready for the next TAKE. At the end of the rundown the selection stays
 	// on the title on air, and nothing is ready.
@@ -643,6 +660,22 @@ bool OverlayController::canUpdate() const
 		return false;
 	const auto *item = project_.item(channel_.onAirItem());
 	return item && project_.renderSignature(*item) != onAirSignature_;
+}
+
+bool OverlayController::canTake() const
+{
+	if (channel_.hasReady())
+		return true;
+	return channel_.isOnAir() && !selectedId().isEmpty() && selectedId() == channel_.onAirItem() && canUpdate();
+}
+
+const RundownItem *OverlayController::onAirItemData() const
+{
+	if (!channel_.isOnAir())
+		return nullptr;
+	if (const auto *item = project_.item(channel_.onAirItem()))
+		return item;
+	return onAirCopy_.id == channel_.onAirItem() ? &onAirCopy_ : nullptr;
 }
 
 bool OverlayController::addColumn(const QString &name)

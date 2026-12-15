@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.1 — 15 dicembre 2026 · Correzioni / Fixes
+
+- **Una collezione di scene nuova parte dalla scaletta predefinita.** Prima ereditava scaletta, template, temi e hotkey di QuickOverlay della collezione aperta prima, con gli stessi ID. Le collezioni create così con una versione precedente restano come sono: si possono pulire a mano.
+- **TAKE uguale ovunque**: il pulsante del pannello, la richiesta `Take` di obs-websocket e il TAKE di EasyMatrix senza id seguono la stessa regola: il titolo pronto, oppure il titolo in onda aggiornato se è cambiato. Il TAKE di EasyMatrix ora risponde `ok` falso solo quando non c'è niente da fare.
+- **Le chiamate di EasyMatrix non possono bloccare OBS**: aspettano OBS al massimo 2 secondi, come i comandi da remoto; se OBS è occupato o si sta chiudendo non fanno niente e rispondono `ok` falso.
+- Un titolo in onda tolto dalla scaletta compare anche nelle sorgenti con un tema scelto dopo, come nelle altre.
+- Provato in OBS sul Mac (collezione nuova, TAKE e Clear); i pacchetti Windows hanno solo la verifica statica.
+
+---
+
+- **A new scene collection starts from the default rundown.** Before, it inherited QuickOverlay's rundown, templates, themes and hotkeys from the collection open before, with the same ids. Collections made that way with an earlier version stay as they are: they can be cleaned by hand.
+- **The same TAKE everywhere**: the panel's button, obs-websocket's `Take` request and EasyMatrix's TAKE without an id follow one rule: the title ready, or the title on air updated if it changed. EasyMatrix's TAKE now answers `ok` false only when there is nothing to do.
+- **EasyMatrix's calls cannot freeze OBS**: they wait for OBS at most 2 seconds, as the remote commands do; if OBS is busy or closing they do nothing and answer `ok` false.
+- A title on air removed from the rundown also shows in sources whose theme is chosen afterwards, as in the others.
+- Tried in OBS on the Mac (new collection, TAKE and Clear); the Windows packages have only the static check.
+
 ## 1.2.0 — 4 dicembre 2026 · Tema nella sorgente / Theme in the source
 
 - **Tema nelle proprietà della sorgente**: «Follow Rundown» (predefinito, come prima) oppure uno dei temi. Una sorgente con un tema mostra ogni titolo in quel tema: lo stesso titolo, con un solo TAKE, può avere i colori del cliente nello streaming e quelli della sala sul LED wall. Ogni tema scelto da una sorgente ha un suo canale, mosso dallo stesso TAKE, Continue e Clear; se il tema viene eliminato la sorgente torna al tema di ogni riga. Le modifiche a quel tema valgono dal titolo successivo.

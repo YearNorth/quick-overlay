@@ -143,20 +143,6 @@ QByteArray stateOf(const OverlayController *c)
 	return integration::stateJson(c->project(), c->channel().readyItem(), c->channel().onAirItem());
 }
 
-// The panel's TAKE has something to do: a title ready, or the title on air selected and changed
-// since it went on air (TAKE then updates it), as the panel enables its TAKE.
-bool canTake(const OverlayController *c)
-{
-	const ChannelState &channel = c->channel();
-	if (channel.hasReady())
-		return true;
-	const int selected = c->selected();
-	const auto &rundown = c->project().rundown;
-	const bool selectedOnAir = selected >= 0 && selected < rundown.size() &&
-				   rundown[selected].id == channel.onAirItem() && channel.isOnAir();
-	return selectedOnAir && c->canUpdate();
-}
-
 // ---- The requests ----
 
 void getVersion(obs_data_t *, obs_data_t *response, void *)
@@ -194,7 +180,7 @@ void take(obs_data_t *request, obs_data_t *response, void *)
 	answer(response, onShowThread([id](OverlayController *c) {
 		       if (!id.isEmpty())
 			       return c->takeItem(id) ? Reply() : fail("unknown-id");
-		       if (!canTake(c))
+		       if (!c->canTake())
 			       return fail("not-available"); // Nothing ready, nothing to update.
 		       c->take();
 		       return Reply();

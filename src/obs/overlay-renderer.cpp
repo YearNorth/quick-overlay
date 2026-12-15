@@ -300,6 +300,9 @@ void OverlayRenderer::prepare(Slot slot, const QString &itemId, int step)
 {
 	const Project &project = controller_->project();
 	const auto *item = project.item(itemId);
+	// The title on air removed from the rundown stays on air: a channel made since shows it too.
+	if (!item && itemId == controller_->channel().onAirItem())
+		item = controller_->onAirItemData();
 	const auto *tpl = item ? project.findTemplate(item->templateId) : nullptr;
 	auto &target = slotScene(slot);
 	clearSlot(target);
