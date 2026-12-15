@@ -141,7 +141,7 @@ Le azioni del canale sono scritte nel log di OBS con il prefisso `[quick-overlay
 
 Chiudi OBS e cancella `quick-overlay.plugin` (macOS) o la cartella `quick-overlay` in `plugins` (Windows). I dati restano nella collezione di scene e tornano se reinstalli il plugin.
 
-## 14. Limiti della versione 1.2.1
+## 14. Limiti della versione 1.2.2
 
 - Un solo canale di titoli: le sorgenti con temi diversi mostrano gli stessi titoli.
 - Le modifiche a un tema scelto nelle proprietà di una sorgente valgono dal titolo successivo.

@@ -141,7 +141,7 @@ The channel's actions are written in the OBS log with the `[quick-overlay]` pref
 
 Close OBS and delete `quick-overlay.plugin` (macOS) or the `quick-overlay` folder in `plugins` (Windows). The data stays in the scene collection and comes back if you install the plugin again.
 
-## 14. Limits of version 1.2.1
+## 14. Limits of version 1.2.2
 
 - One title channel: sources with different themes show the same titles.
 - Edits to a theme chosen in a source's properties apply from the next title.
