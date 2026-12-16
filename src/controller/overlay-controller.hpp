@@ -19,6 +19,8 @@
 #include <QObject>
 #include <QTimer>
 
+#include <atomic>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -168,7 +170,17 @@ private:
 	int reading_ = 0;           // Links being downloaded.
 	QByteArray onAirSignature_; // How the title on air looked when it went on air.
 	RundownItem onAirCopy_;     // The item on air, as it was when it went on air.
-	std::vector<std::thread> workers_;
+	// Which collection's project this is: one more at every load or forget. A link read started
+	// for another one is dropped when it ends, not added to this one.
+	quint64 generation_ = 0;
+	// A download, and whether it ended: an ended one is joined at the next download, the others
+	// at shutdown.
+	struct Worker {
+		std::thread thread;
+		std::shared_ptr<std::atomic<bool>> done;
+	};
+	std::vector<Worker> workers_;
+	void joinFinished();
 };
 
 } // namespace quickoverlay

@@ -61,6 +61,7 @@ OverlayController::OverlayController(QObject *parent) : QObject(parent)
 
 void OverlayController::loadProject(const Project &project)
 {
+	++generation_;
 	project_ = project;
 	// Every row has a theme of its own: a row saved before (or without one) gets the default.
 	if (const auto *theme = project_.activeTheme())
@@ -79,6 +80,7 @@ void OverlayController::loadProject(const Project &project)
 void OverlayController::forgetProject()
 {
 	saveLater_.stop(); // An edit still to save belongs to the outgoing collection, saved already.
+	++generation_;
 	project_ = Project::defaults();
 	onAirCopy_ = {};
 	onAirSignature_.clear();
@@ -491,20 +493,29 @@ void OverlayController::importLink(const QString &link)
 void OverlayController::fetch(const QString &link, const QString &listId)
 {
 	const QString url = sources::csvUrl(link);
+	joinFinished();
 	++reading_;
 	Q_EMIT stateChanged();
 	QPointer<OverlayController> self(this);
-	// Joined at shutdown, so the plugin's code is never unloaded under a running download.
-	workers_.emplace_back([self, link, url, listId] {
+	const quint64 generation = generation_;
+	auto done = std::make_shared<std::atomic<bool>>(false);
+	// Joined once ended or at shutdown, so the plugin's code is never unloaded under a download.
+	std::thread thread([self, link, url, listId, generation, done] {
 		QByteArray body;
 		QString error;
 		const bool ok = net::get(url, &body, &error);
 		QMetaObject::invokeMethod(
 			QCoreApplication::instance(),
-			[self, link, listId, ok, body, error] {
+			[self, link, listId, ok, body, error, generation] {
 				if (!self)
 					return;
 				--self->reading_;
+				if (generation != self->generation_) {
+					// Started in another collection: its list does not belong here.
+					blog(LOG_INFO, "[quick-overlay] link read for another scene collection: dropped");
+					Q_EMIT self->stateChanged();
+					return;
+				}
 				QString why = error;
 				csv::ReadResult read;
 				DataList list;
@@ -550,7 +561,22 @@ void OverlayController::fetch(const QString &link, const QString &listId)
 				Q_EMIT self->listRead(true, QString());
 			},
 			Qt::QueuedConnection);
+		*done = true;
 	});
+	workers_.push_back({std::move(thread), done});
+}
+
+void OverlayController::joinFinished()
+{
+	for (auto it = workers_.begin(); it != workers_.end();) {
+		if (*it->done) {
+			if (it->thread.joinable())
+				it->thread.join(); // Ended: returns at once.
+			it = workers_.erase(it);
+		} else {
+			++it;
+		}
+	}
 }
 
 QStringList OverlayController::allFields() const
@@ -790,8 +816,8 @@ void OverlayController::shutdown()
 	channel_.reset();
 	// Downloads end within their timeout; their results are dropped (the controller is going).
 	for (auto &w : workers_)
-		if (w.joinable())
-			w.join();
+		if (w.thread.joinable())
+			w.thread.join();
 	workers_.clear();
 }
 

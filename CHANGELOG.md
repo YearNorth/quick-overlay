@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.3 — 16 dicembre 2026 · Correzioni / Fixes
+
+- **Un foglio letto da un link resta nella sua collezione di scene.** Se si cambiava collezione mentre un link (Google Sheets o CSV) era ancora in lettura, la lista arrivava nella collezione nuova e le sue righe finivano nella sua scaletta. Ora la lettura finita dopo il cambio viene scartata.
+- **Il titolo in onda non viene più sostituito dal successivo.** Un TAKE sul titolo in onda per aggiornarlo, dato mentre la transizione del TAKE precedente era ancora in corso, poteva far comparire alla fine della transizione il titolo pronto al posto di quello in onda, senza transizione.
+- Ogni lettura di un link libera le sue risorse quando finisce, invece di tenerle fino alla chiusura di OBS.
+- Provato in OBS sul Mac il cambio di collezione durante la lettura di un link lento; il TAKE di aggiornamento durante una transizione non è provato in OBS. I pacchetti Windows hanno solo la verifica statica.
+
+---
+
+- **A sheet read from a link stays in its scene collection.** If the collection changed while a link (Google Sheets or CSV) was still being read, the list arrived in the new collection and its rows went into its rundown. Now a read that ends after the change is dropped.
+- **The title on air is no longer replaced by the next one.** A TAKE on the title on air to update it, given while the previous TAKE's transition was still running, could show the ready title in place of the one on air at the end of the transition, without a transition.
+- Each link read frees its resources when it ends, instead of keeping them until OBS closes.
+- Tried in OBS on the Mac: a collection change while a slow link is read; the update TAKE during a transition is not tried in OBS. The Windows packages have only the static check.
+
 ## 1.2.2 — 15 dicembre 2026 · Correzioni / Fixes
 
 - **Un comando da remoto che risponde `busy` non viene più eseguito dopo.** Se l'interfaccia di OBS restava occupata più di 2 secondi (per esempio mentre carica una collezione di scene), la richiesta rispondeva `busy`, «non è stato fatto niente», ma il comando partiva lo stesso appena OBS si liberava: ripremuto il pulsante in Companion, partiva due volte. Per esempio un `Continue` avanzava due volte. Ora un comando che ha risposto `busy` o `not-available` non viene mai eseguito, come dice `docs/INTEGRATION.md`.

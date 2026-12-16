@@ -7,6 +7,7 @@
 #include <obs-frontend-api.h>
 #include <obs-module.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace quickoverlay {
@@ -230,6 +231,11 @@ void OverlayRenderer::apply(const Actions &actions)
 				obs_transition_set(transition_, destination_);
 				transitioning_ = false;
 			}
+			// A prepare still waiting for that instance is older than this update: dropped, or at
+			// the end of the transition it would put the next title in place of the one on air.
+			pending_.erase(std::remove_if(pending_.begin(), pending_.end(),
+						      [&](const Action &p) { return p.slot == action.slot; }),
+				       pending_.end());
 			prepare(action.slot, action.itemId, action.step);
 			transitionTo(obs_scene_get_source(slotScene(action.slot).scene));
 			break;
